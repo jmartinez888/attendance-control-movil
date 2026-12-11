@@ -137,6 +137,23 @@ enum AppAccentColor {
     lightGradient: [Color(0xFFCA8A04), Color(0xFF854D0E)],
     darkGradient: [Color(0xFF281F08), Color(0xFF140F03)],
     accentSample: Color(0xFFFACC15),
+  ),
+  pureWhite(
+    id: 'white',
+    displayName: 'BLANCO',
+    lightPrimary: Color(0xFF0D4F4B),
+    darkPrimary: Color(0xFFFFFFFF),
+    lightScaffoldBg: Color(0xFFF5F8F7),
+    darkScaffoldBg: Color(0xFF090D16),
+    lightCardBg: Colors.white,
+    darkCardBg: Color(0xFF111827),
+    lightCardBorder: Color(0xFFD5E1DF),
+    darkCardBorder: Color(0xFF263042),
+    lightContainer: Color(0xFFE3EFEA),
+    darkContainer: Color(0xFF1E293B),
+    lightGradient: [Color(0xFF0D4F4B), Color(0xFF073633)],
+    darkGradient: [Color(0xFF1E293B), Color(0xFF090D16)],
+    accentSample: Color(0xFFFFFFFF),
   );
 
   final String id;
@@ -198,23 +215,28 @@ class ThemeService {
 
   static SharedPreferences? _prefs;
 
-  static bool get isDarkMode => true;
+  static bool get isDarkMode => themeModeNotifier.value == ThemeMode.dark;
   static AppAccentColor get currentAccent => accentColorNotifier.value;
 
   static Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
-    final savedMode = _prefs?.getString(_keyThemeMode);
-    themeModeNotifier.value = switch (savedMode) {
-      'light' => ThemeMode.light,
-      'auto' => ThemeMode.system,
-      'dark' => ThemeMode.dark,
-      _ => (_prefs?.getBool(_keyDarkMode) == false)
-          ? ThemeMode.light
-          : ThemeMode.dark,
-    };
-
     final savedAccent = _prefs?.getString(_keyAccentColor);
-    accentColorNotifier.value = AppAccentColor.fromId(savedAccent ?? 'green');
+    final accent = AppAccentColor.fromId(savedAccent ?? 'green');
+    accentColorNotifier.value = accent;
+
+    if (accent == AppAccentColor.pureWhite) {
+      themeModeNotifier.value = ThemeMode.light;
+    } else {
+      final savedMode = _prefs?.getString(_keyThemeMode);
+      themeModeNotifier.value = switch (savedMode) {
+        'light' => ThemeMode.light,
+        'auto' => ThemeMode.system,
+        'dark' => ThemeMode.dark,
+        _ => (_prefs?.getBool(_keyDarkMode) == false)
+            ? ThemeMode.light
+            : ThemeMode.dark,
+      };
+    }
   }
 
   static void setThemeMode(ThemeMode mode) {
@@ -237,6 +259,12 @@ class ThemeService {
     if (accentColorNotifier.value == color) return;
     accentColorNotifier.value = color;
     _prefs?.setString(_keyAccentColor, color.id);
+
+    // Al seleccionar BLANCO se activa el tema claro en toda la app;
+    // al seleccionar cualquier otro tema se vuelve al modo oscuro.
+    setThemeMode(
+      color == AppAccentColor.pureWhite ? ThemeMode.light : ThemeMode.dark,
+    );
   }
 
   static Color primaryColor(BuildContext context) {

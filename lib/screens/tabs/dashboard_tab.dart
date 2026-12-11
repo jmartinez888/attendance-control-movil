@@ -110,7 +110,6 @@ class _DashboardTabState extends State<DashboardTab> {
         });
       }
     } catch (_) {}
-
   }
 
   Future<void> _refreshAll() async {
@@ -337,7 +336,7 @@ class _DashboardTabState extends State<DashboardTab> {
                       icon: const Icon(Icons.add_circle_outline_rounded, size: 20),
                       label: const Text(
                         'Crear Nuevo Evento Ahora',
-                          style: TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.3,
@@ -716,9 +715,6 @@ class _DashboardTabState extends State<DashboardTab> {
     return '';
   }
 
-
-
-
   String _formatGestorEventTimeShort(EventModel event) {
     final now = DateTime.now();
     final isToday = event.startDate.year == now.year &&
@@ -748,92 +744,92 @@ class _DashboardTabState extends State<DashboardTab> {
       ]),
       builder: (context, _) {
         return ValueListenableBuilder<UserModel?>(
-      valueListenable: StorageService.currentUserNotifier,
-      builder: (context, rawUser, _) {
-        final user = rawUser ?? StorageService.currentUser;
-        if (user == null) {
-          return const Center(child: CircularProgressIndicator(color: Color(0xFF10B981)));
-        }
-
-        AttendanceModel? entry;
-        AttendanceModel? exit;
-
-        for (final r in _todayRecords) {
-          if (r.type == AttendanceType.CHECK_IN) {
-            if (entry == null || r.timestamp.isBefore(entry.timestamp)) {
-              entry = r;
+          valueListenable: StorageService.currentUserNotifier,
+          builder: (context, rawUser, _) {
+            final user = rawUser ?? StorageService.currentUser;
+            if (user == null) {
+              return const Center(child: CircularProgressIndicator(color: Color(0xFF10B981)));
             }
-          } else if (r.type == AttendanceType.CHECK_OUT) {
-            if (exit == null || r.timestamp.isAfter(exit.timestamp)) {
-              exit = r;
+
+            AttendanceModel? entry;
+            AttendanceModel? exit;
+
+            for (final r in _todayRecords) {
+              if (r.type == AttendanceType.CHECK_IN) {
+                if (entry == null || r.timestamp.isBefore(entry.timestamp)) {
+                  entry = r;
+                }
+              } else if (r.type == AttendanceType.CHECK_OUT) {
+                if (exit == null || r.timestamp.isAfter(exit.timestamp)) {
+                  exit = r;
+                }
+              }
             }
-          }
-        }
 
-        // Determinación de la vista según el rol exacto:
-        // 1. Gestor de Eventos o Admin de Evento/UO -> Vista Gestor de Eventos / UO
-        // 2. Supervisor -> Vista de Supervisión Cuadrilla
-        // 3. Admin General -> Acceso a herramientas de gestión
-        // 4. Usuario Común -> Vista de empleado personal
-        final isSupervisor = user.isSupervisor;
-        final isRegularUser = user.role == UserRole.USER;
-        final pageBackground = WallpaperService.currentWallpaper.hasWallpaper
-            ? Colors.transparent
-            : ThemeService.scaffoldBg(context);
+            // Determinación de la vista según el rol exacto:
+            // 1. Gestor de Eventos o Admin de Evento/UO -> Vista Gestor de Eventos / UO
+            // 2. Supervisor -> Vista de Supervisión Cuadrilla
+            // 3. Admin General -> Acceso a herramientas de gestión
+            // 4. Usuario Común -> Vista de empleado personal
+            final isSupervisor = user.isSupervisor;
+            final isRegularUser = user.role == UserRole.USER;
+            final pageBackground = WallpaperService.currentWallpaper.hasWallpaper
+                ? Colors.transparent
+                : ThemeService.scaffoldBg(context);
 
-        return SafeArea(
-          child: ColoredBox(
-            color: isRegularUser ? pageBackground : Colors.transparent,
-            child: RefreshIndicator(
-              color: ThemeService.primaryColor(context),
-              backgroundColor: _cardBg(context),
-              onRefresh: _refreshAll,
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.symmetric(
-                  horizontal: isRegularUser ? 0 : 16,
-                  vertical: isRegularUser ? 0 : 14,
-                ),
-                child: Responsive.constrained(
-                  context,
-                  maxTabletWidth: 680,
-                  child: ValueListenableBuilder<List<EventModel>>(
-                  valueListenable: EventService.eventsNotifier,
-                  builder: (context, events, _) {
-                    Widget dashboardContent;
-                    if (user.role == UserRole.ADMIN_EVENTO || user.isAdmin) {
-                      dashboardContent = _buildAdminEventoDashboard(context, user, events);
-                    } else if (user.role == UserRole.GESTOR_EVENTO) {
-                      dashboardContent = _buildGestorEventoDashboard(context, user, events);
-                    } else if (isSupervisor) {
-                      dashboardContent = _buildSupervisorDashboard(context, user, events);
-                    } else {
-                      dashboardContent = _buildUserDashboard(context, user, entry, exit);
-                    }
+            return SafeArea(
+              child: ColoredBox(
+                color: isRegularUser ? pageBackground : Colors.transparent,
+                child: RefreshIndicator(
+                  color: ThemeService.primaryColor(context),
+                  backgroundColor: _cardBg(context),
+                  onRefresh: _refreshAll,
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isRegularUser ? 0 : 16,
+                      vertical: isRegularUser ? 0 : 14,
+                    ),
+                    child: Responsive.constrained(
+                      context,
+                      maxTabletWidth: 680,
+                      child: ValueListenableBuilder<List<EventModel>>(
+                        valueListenable: EventService.eventsNotifier,
+                        builder: (context, events, _) {
+                          Widget dashboardContent;
+                          if (user.role == UserRole.ADMIN_EVENTO || user.isAdmin) {
+                            dashboardContent = _buildAdminEventoDashboard(context, user, events);
+                          } else if (user.role == UserRole.GESTOR_EVENTO) {
+                            dashboardContent = _buildGestorEventoDashboard(context, user, events);
+                          } else if (isSupervisor) {
+                            dashboardContent = _buildSupervisorDashboard(context, user, events);
+                          } else {
+                            dashboardContent = _buildUserDashboard(context, user, entry, exit);
+                          }
 
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _buildOfflineSyncBanner(context),
-                        dashboardContent,
-                      ],
-                    );
-                  },
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _buildOfflineSyncBanner(context),
+                              dashboardContent,
+                            ],
+                          );
+                        },
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
         );
-      },
-    );
       },
     );
   }
 
   // ===========================================================================
-  // 1. DASHBOARD DEL ADMIN EVENTO / UO (NUEVO DISEÑO SOLICITADO - IMAGEN 1)
+  // 1. DASHBOARD DEL ADMIN EVENTO / UO
   // ===========================================================================
 
   Widget _buildAdminEventoDashboard(
@@ -843,7 +839,6 @@ class _DashboardTabState extends State<DashboardTab> {
   ) {
     final now = DateTime.now();
 
-    // Eventos y métricas en tiempo real
     final activeOrUpcoming = events
         .where((e) => e.endDate.isAfter(now) || e.isActiveNow)
         .toList();
@@ -857,12 +852,10 @@ class _DashboardTabState extends State<DashboardTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. Header Superior: Squircle Verificado + [● EN LÍNEA] + Campana
         _buildGestorHeader(context, user),
 
         const SizedBox(height: 18),
 
-        // 2. Tarjeta Bienvenida: Diseño Stitch Moderno (Avatar Azul con Punto Verde + BIENVENIDO + Hola, Jhon)
         _buildPremiumCard(
           context: context,
           borderRadius: 24,
@@ -876,7 +869,6 @@ class _DashboardTabState extends State<DashboardTab> {
           ],
           child: Row(
             children: [
-              // Avatar Squircle Azul con inicial y punto verde indicador
               Stack(
                 clipBehavior: Clip.none,
                 children: [
@@ -893,24 +885,15 @@ class _DashboardTabState extends State<DashboardTab> {
                       ),
                     ),
                   ),
-                  Container(
-                    width: 58,
-                    height: 58,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF2563EB),
+                  InkWell(
+                    onTap: () => _openPhotoViewer(user),
+                    borderRadius: BorderRadius.circular(18),
+                    child: AppCachedAvatar(
+                      imageUrl: user.photoUrl,
+                      name: user.fullName,
+                      size: 58,
                       borderRadius: BorderRadius.circular(18),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      (firstName.isNotEmpty
-                              ? firstName[0]
-                              : (user.fullName.isNotEmpty ? user.fullName[0] : 'U'))
-                          .toUpperCase(),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 28,
-                        fontWeight: FontWeight.bold,
-                      ),
+                      backgroundColor: const Color(0xFF2563EB),
                     ),
                   ),
                   Positioned(
@@ -967,7 +950,6 @@ class _DashboardTabState extends State<DashboardTab> {
 
         const SizedBox(height: 22),
 
-        // 3. Control de Asistencia
         const Text(
           'Control de Asistencia',
           style: TextStyle(
@@ -1004,7 +986,7 @@ class _DashboardTabState extends State<DashboardTab> {
   }
 
   // ===========================================================================
-  // 1. DASHBOARD DEL GESTOR DE EVENTOS / UO (NUEVO DISEÑO SOLICITADO)
+  // 1. DASHBOARD DEL GESTOR DE EVENTOS / UO
   // ===========================================================================
 
   Widget _buildGestorEventoDashboard(
@@ -1014,7 +996,6 @@ class _DashboardTabState extends State<DashboardTab> {
   ) {
     final now = DateTime.now();
 
-    // Métricas gerenciales reales calculadas en tiempo real
     final activeOrUpcoming = events
         .where((e) => e.endDate.isAfter(now) || e.isActiveNow)
         .toList();
@@ -1034,12 +1015,10 @@ class _DashboardTabState extends State<DashboardTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. Header Superior: Squircle Verificado + IIAP OFICIAL [● EN LÍNEA] + Campana + Avatar
         _buildGestorHeader(context, user),
 
         const SizedBox(height: 18),
 
-        // 2. Tarjeta Bienvenida Gestor: [ 🏢 GESTOR EVENTO / UO ] [ ● Sincronizado ]
         _buildPremiumCard(
           context: context,
           borderRadius: 22,
@@ -1054,7 +1033,6 @@ class _DashboardTabState extends State<DashboardTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Contenido: Squircle con Foto + Hola, Christopher + Botón Swap
               Row(
                 children: [
                   InkWell(
@@ -1174,14 +1152,12 @@ class _DashboardTabState extends State<DashboardTab> {
                   ),
                 ],
               ),
-
             ],
           ),
         ),
 
         const SizedBox(height: 22),
 
-        // 4. Control de Asistencia: Generar QR de Evento + Escanear QR
         const Text(
           'Control de Asistencia',
           style: TextStyle(
@@ -1214,7 +1190,6 @@ class _DashboardTabState extends State<DashboardTab> {
 
         const SizedBox(height: 22),
 
-        // 5. Eventos Asignados [ 4 en agenda ] - Ver Todos
         Row(
           children: [
             const Flexible(
@@ -1271,7 +1246,6 @@ class _DashboardTabState extends State<DashboardTab> {
 
         const SizedBox(height: 10),
 
-        // Tarjeta Evento Asignado con barra verde izquierda
         if (featuredEvent != null) ...[
           InkWell(
             onTap: () async {
@@ -1295,7 +1269,6 @@ class _DashboardTabState extends State<DashboardTab> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Barra verde izquierda
                     Container(
                       width: 5,
                       decoration: const BoxDecoration(
@@ -1333,7 +1306,6 @@ class _DashboardTabState extends State<DashboardTab> {
                                 ),
                               ),
                             ],
-                            // Badges: [ 👥 REUNIÓN UO ]  [ ● Próximo ]  -  Hoy • 11:30 AM
                             Wrap(
                               alignment: WrapAlignment.spaceBetween,
                               crossAxisAlignment: WrapCrossAlignment.center,
@@ -1350,14 +1322,14 @@ class _DashboardTabState extends State<DashboardTab> {
                                         borderRadius: BorderRadius.circular(6),
                                         border: Border.all(color: const Color(0xFF165942)),
                                       ),
-                                      child: Row(
+                                      child: const Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          const Icon(Icons.groups_rounded, size: 11, color: Color(0xFF10B981)),
-                                          const SizedBox(width: 4),
+                                          Icon(Icons.groups_rounded, size: 11, color: Color(0xFF10B981)),
+                                          SizedBox(width: 4),
                                           Text(
                                             'REUNIÓN UO',
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 9,
                                               fontWeight: FontWeight.bold,
                                               color: Color(0xFF10B981),
@@ -1514,7 +1486,6 @@ class _DashboardTabState extends State<DashboardTab> {
 
         const SizedBox(height: 14),
 
-        // Botón Verde Prominente: [ ⊕ Crear Nuevo Evento Institucional ]
         SizedBox(
           width: double.infinity,
           height: 48,
@@ -1668,7 +1639,7 @@ class _DashboardTabState extends State<DashboardTab> {
           },
         ),
         const SizedBox(width: 8),
-_buildCircularMuteBell(context),
+        _buildCircularMuteBell(context),
       ],
     );
   }
@@ -2047,8 +2018,6 @@ _buildCircularMuteBell(context),
     );
   }
 
-
-
   // ===========================================================================
   // 3. DASHBOARD DEL USUARIO / EMPLEADO REGULAR
   // ===========================================================================
@@ -2066,7 +2035,6 @@ _buildCircularMuteBell(context),
     final dateLabel = '${weekdays[now.weekday - 1][0].toUpperCase()}${weekdays[now.weekday - 1].substring(1)}, ${now.day} de ${months[now.month - 1]}';
     final nameParts = user.fullName.trim().split(RegExp(r'\s+')).where((part) => part.isNotEmpty).toList();
     final firstName = nameParts.isEmpty ? 'Usuario' : nameParts.first;
-    final initials = nameParts.take(2).map((part) => part[0].toUpperCase()).join();
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final titleColor = isDark ? Colors.white : const Color(0xFF111827);
     final inkColor = isDark ? const Color(0xFFD1D9E0) : const Color(0xFF334155);
@@ -2088,7 +2056,16 @@ _buildCircularMuteBell(context),
           padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
           decoration: BoxDecoration(color: surface, border: Border(bottom: BorderSide(color: border))),
           child: Row(children: [
-            CircleAvatar(radius: 22, backgroundColor: accent, child: Text(initials.isEmpty ? 'U' : initials, style: TextStyle(color: accentForeground, fontWeight: FontWeight.bold))),
+            InkWell(
+              onTap: () => _openPhotoViewer(user),
+              borderRadius: BorderRadius.circular(22),
+              child: AppCachedAvatar(
+                imageUrl: user.photoUrl,
+                name: user.fullName,
+                size: 44,
+                backgroundColor: accent,
+              ),
+            ),
             const SizedBox(width: 9),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SizedBox(height: 20, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(user.fullName, style: TextStyle(color: titleColor, fontSize: 15, fontWeight: FontWeight.w700)))),
@@ -2114,7 +2091,7 @@ _buildCircularMuteBell(context),
               padding: const EdgeInsets.all(20), margin: const EdgeInsets.only(bottom: 20),
               decoration: BoxDecoration(color: surface, border: Border.all(color: border), borderRadius: BorderRadius.circular(20)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(dateLabel, style: TextStyle(color: mutedColor, fontSize: 12)), const SizedBox(height: 5), SizedBox(height: 34, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('¡Hola, $firstName!', style: TextStyle(color: titleColor, fontSize: 27, fontWeight: FontWeight.w800, height: 1.1))))])), const SizedBox(width: 8), Container(width: 40, height: 40, decoration: BoxDecoration(color: ThemeService.containerColor(context), borderRadius: BorderRadius.circular(15)), child: Icon(Icons.fingerprint_rounded, color: accent, size: 24))]),
+                Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(dateLabel, style: TextStyle(color: mutedColor, fontSize: 12)), const SizedBox(height: 5), SizedBox(height: 34, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('¡Hola, $firstName!', style: TextStyle(color: titleColor, fontSize: 27, fontWeight: FontWeight.w800, height: 1.1))))])), const SizedBox(width: 8), Container(width: 40, height: 40, decoration: BoxDecoration(color: ThemeService.containerColor(context), borderRadius: BorderRadius.circular(15)), child: Icon(Icons.waving_hand_rounded, color: accent, size: 24))]),
                 const SizedBox(height: 16),
                 Text(entry == null ? 'Qué gusto verte hoy. Tu turno está programado de ${schedule.checkInTimeFormatted} a ${schedule.checkOutTimeFormatted} y aún no registras tu entrada.' : exit == null ? 'Tu entrada quedó registrada a las ${time(entry)}. Recuerda registrar tu salida al finalizar tu jornada.' : 'Tu jornada de hoy quedó registrada. ¡Que tengas un buen día!', style: TextStyle(color: inkColor, fontSize: 14, height: 1.45)),
                 const SizedBox(height: 15), Divider(height: 1, color: border), const SizedBox(height: 10),
@@ -2141,8 +2118,6 @@ _buildCircularMuteBell(context),
   Widget _buildCompactAttendanceRecord(String label, String value, IconData icon, Color border, Color ink, Color surface) {
     return Container(height: 86, padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13), decoration: BoxDecoration(color: surface, border: Border.all(color: border), borderRadius: BorderRadius.circular(20)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Expanded(child: Text(label, style: TextStyle(color: ink, fontSize: 12))), Icon(icon, color: ink, size: 16)]), const Spacer(), Text(value, style: TextStyle(color: ink, fontSize: 23, fontWeight: FontWeight.w700, letterSpacing: 1, fontFeatures: const [FontFeature.tabularFigures()]))]));
   }
-
-  
 
   Color _cardBg(BuildContext context) {
     final hasWallpaper = WallpaperService.currentWallpaper.hasWallpaper;
@@ -2325,11 +2300,11 @@ _buildCircularMuteBell(context),
       borderRadius: 22,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.3),
-            blurRadius: 14,
-            offset: const Offset(0, 5),
-          ),
+        BoxShadow(
+          color: Colors.black.withValues(alpha: 0.3),
+          blurRadius: 14,
+          offset: const Offset(0, 5),
+        ),
       ],
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -2480,11 +2455,11 @@ _buildCircularMuteBell(context),
       borderRadius: 22,
       padding: const EdgeInsets.all(16),
       boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.25),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
+        BoxShadow(
+          color: Colors.black.withValues(alpha: 0.25),
+          blurRadius: 12,
+          offset: const Offset(0, 4),
+        ),
       ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2717,21 +2692,19 @@ _buildCircularMuteBell(context),
     );
   }
 
-
-
   // ===========================================================================
   // AVATARES SOLAPADOS DE PARTICIPANTES (SINCRONIZADOS EN TIEMPO REAL)
   // ===========================================================================
 
-  static const List<Map<String, Color>> _avatarColorThemes = [
-    {'bg': Color(0xFF5EEAD4), 'text': Color(0xFF0F172A)}, // Cyan original
-    {'bg': Color(0xFF6EE7B7), 'text': Color(0xFF0F172A)}, // Menta original
-    {'bg': Color(0xFF93C5FD), 'text': Color(0xFF0F172A)}, // Celeste
-    {'bg': Color(0xFFFDE68A), 'text': Color(0xFF0F172A)}, // Ámbar
-    {'bg': Color(0xFFC4B5FD), 'text': Color(0xFF0F172A)}, // Violeta
-    {'bg': Color(0xFFFCA5A5), 'text': Color(0xFF0F172A)}, // Coral
-    {'bg': Color(0xFFA7F3D0), 'text': Color(0xFF0F172A)}, // Esmeralda
-    {'bg': Color(0xFFFED7AA), 'text': Color(0xFF0F172A)}, // Naranja
+  static const List _avatarColorThemes = [
+    {'bg': Color(0xFF5EEAD4), 'text': Color(0xFF0F172A)},
+    {'bg': Color(0xFF6EE7B7), 'text': Color(0xFF0F172A)},
+    {'bg': Color(0xFF93C5FD), 'text': Color(0xFF0F172A)},
+    {'bg': Color(0xFFFDE68A), 'text': Color(0xFF0F172A)},
+    {'bg': Color(0xFFC4B5FD), 'text': Color(0xFF0F172A)},
+    {'bg': Color(0xFFFCA5A5), 'text': Color(0xFF0F172A)},
+    {'bg': Color(0xFFA7F3D0), 'text': Color(0xFF0F172A)},
+    {'bg': Color(0xFFFED7AA), 'text': Color(0xFF0F172A)},
   ];
 
   Widget _buildAttendeeAvatars(List<EventAttendeeModel> attendees) {
@@ -2748,8 +2721,6 @@ _buildCircularMuteBell(context),
       );
     }
 
-    // Si hay 4 o menos participantes, se muestran todos individualmente de acuerdo al evento.
-    // Si hay más de 4 participantes, se muestran los primeros 3 y el badge (+N) con los restantes.
     final int maxAvatarsToShow = attendees.length <= 4 ? attendees.length : 3;
     final displayList = attendees.take(maxAvatarsToShow).toList();
     final remaining = attendees.length - displayList.length;
@@ -2804,7 +2775,6 @@ _buildCircularMuteBell(context),
     final theme = _avatarColorThemes[index % _avatarColorThemes.length];
     final initials = _getInitials(attendee.userName);
 
-    // Obtener foto si existe en el modelo o si es el usuario conectado
     String? photo = attendee.photoUrl;
     if ((photo == null || photo.isEmpty) && attendee.userId.isNotEmpty) {
       final me = StorageService.currentUser;
@@ -2881,7 +2851,6 @@ _buildCircularMuteBell(context),
           return const SizedBox.shrink();
         }
 
-        // Solo mostrar un aviso sutil si hay marcajes pendientes de sincronización automática
         if (pendingCount > 0) {
           return Container(
             margin: const EdgeInsets.only(bottom: 14),
@@ -2983,7 +2952,7 @@ class _AccentArrowButtonState extends State<_AccentArrowButton> {
                 color: _isPressed
                     ? widget.accentColor.withValues(alpha: 0.2)
                     : Colors.white.withValues(alpha: 0.06),
-              borderRadius: BorderRadius.circular(widget.circular ? 50 : 12),
+                borderRadius: BorderRadius.circular(widget.circular ? 50 : 12),
                 border: Border.all(
                   color: _isPressed
                       ? widget.accentColor.withValues(alpha: 0.65)

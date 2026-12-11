@@ -356,7 +356,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           extended: isWide,
                           minWidth: 72,
                           minExtendedWidth: 210,
-                          elevation: 0,
                           leading: Padding(
                             padding: const EdgeInsets.fromLTRB(12, 20, 12, 16),
                             child: Row(

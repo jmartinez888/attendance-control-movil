@@ -76,6 +76,15 @@ class MyApp extends StatelessWidget {
       builder: (context, _) {
         final accent = ThemeService.currentAccent;
         final hasWallpaper = WallpaperService.currentWallpaper.hasWallpaper;
+        final isLightMode =
+            ThemeService.themeModeNotifier.value == ThemeMode.light && !hasWallpaper;
+        SystemChrome.setSystemUIOverlayStyle(
+          SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: isLightMode ? Brightness.dark : Brightness.light,
+            statusBarBrightness: isLightMode ? Brightness.light : Brightness.dark,
+          ),
+        );
         return MaterialApp(
           navigatorKey: StorageService.navigatorKey,
           title: 'IIAP Asistencia',
