@@ -26,7 +26,6 @@ import '../qr/qr_scanner_screen.dart';
 import '../notifications_settings_screen.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/app_cached_avatar.dart';
-import '../../config/api_config.dart';
 import '../../widgets/photo_viewer_dialog.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:convert';

@@ -255,12 +255,15 @@ class ThemeService {
   }
 
   static void setAccentColor(AppAccentColor color) {
-    if (accentColorNotifier.value == color) return;
+    final targetMode =
+        color == AppAccentColor.pureWhite ? ThemeMode.light : ThemeMode.dark;
+    if (accentColorNotifier.value == color &&
+        themeModeNotifier.value == targetMode) {
+      return;
+    }
     accentColorNotifier.value = color;
     _prefs?.setString(_keyAccentColor, color.id);
-    setThemeMode(
-      color == AppAccentColor.pureWhite ? ThemeMode.light : ThemeMode.dark,
-    );
+    setThemeMode(targetMode);
   }
 
   static Color primaryColor(BuildContext context) {

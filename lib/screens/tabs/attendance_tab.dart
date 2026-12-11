@@ -7,7 +7,6 @@ import '../../services/storage_service.dart';
 import '../../services/attendance_service.dart';
 import '../../services/pdf_report_service.dart';
 import '../../services/connectivity_service.dart';
-import '../../widgets/shift_journey_card.dart';
 import '../../widgets/app_cached_avatar.dart';
 import '../../services/theme_service.dart';
 import '../../services/wallpaper_service.dart';

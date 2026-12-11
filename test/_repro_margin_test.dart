@@ -6,7 +6,6 @@ import 'package:control_asistencia/services/storage_service.dart';
 import 'package:control_asistencia/services/theme_service.dart';
 import 'package:control_asistencia/services/wallpaper_service.dart';
 import 'package:control_asistencia/screens/home_screen.dart';
-import 'package:control_asistencia/screens/tabs/dashboard_tab.dart';
 
 void main() {
   testWidgets('repro margin assertion', (tester) async {
