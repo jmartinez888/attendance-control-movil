@@ -224,19 +224,18 @@ class ThemeService {
     final accent = AppAccentColor.fromId(savedAccent ?? 'green');
     accentColorNotifier.value = accent;
 
-    if (accent == AppAccentColor.pureWhite) {
-      themeModeNotifier.value = ThemeMode.light;
-    } else {
-      final savedMode = _prefs?.getString(_keyThemeMode);
-      themeModeNotifier.value = switch (savedMode) {
-        'light' => ThemeMode.light,
-        'auto' => ThemeMode.system,
-        'dark' => ThemeMode.dark,
-        _ => (_prefs?.getBool(_keyDarkMode) == false)
-            ? ThemeMode.light
-            : ThemeMode.dark,
-      };
-    }
+    final savedMode = _prefs?.getString(_keyThemeMode);
+    themeModeNotifier.value = switch (savedMode) {
+      'light' => ThemeMode.light,
+      'auto' => ThemeMode.system,
+      'dark' => ThemeMode.dark,
+      // Mantener la preferencia anterior cuando todavía no existe un modo
+      // guardado de forma independiente del color de acento.
+      _ => accent == AppAccentColor.pureWhite ||
+              _prefs?.getBool(_keyDarkMode) == false
+          ? ThemeMode.light
+          : ThemeMode.dark,
+    };
   }
 
   static void setThemeMode(ThemeMode mode) {
@@ -259,9 +258,6 @@ class ThemeService {
     if (accentColorNotifier.value == color) return;
     accentColorNotifier.value = color;
     _prefs?.setString(_keyAccentColor, color.id);
-
-    // Al seleccionar BLANCO se activa el tema claro en toda la app;
-    // al seleccionar cualquier otro tema se vuelve al modo oscuro.
     setThemeMode(
       color == AppAccentColor.pureWhite ? ThemeMode.light : ThemeMode.dark,
     );
