@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/event_model.dart';
 import '../../services/event_service.dart';
 import '../../services/storage_service.dart';
@@ -43,6 +44,34 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   Uint8List? _memoizedImageBytes;
   String? _lastDecodedUrl;
 
+  String get _favoritesKey =>
+      'favorite_events_${StorageService.currentUser?.id ?? 'guest'}';
+
+  Future<void> _loadFavoriteStatus() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedIds = prefs.getStringList(_favoritesKey) ?? const <String>[];
+    if (mounted) {
+      setState(() => _isFavorite = savedIds.contains(_currentEvent.id));
+    }
+  }
+
+  Future<void> _toggleFavorite() async {
+    HapticFeedback.selectionClick();
+    final prefs = await SharedPreferences.getInstance();
+    final updated =
+        (prefs.getStringList(_favoritesKey) ?? const <String>[]).toSet();
+
+    final nextState = !updated.contains(_currentEvent.id);
+    if (nextState) {
+      updated.add(_currentEvent.id);
+    } else {
+      updated.remove(_currentEvent.id);
+    }
+
+    setState(() => _isFavorite = nextState);
+    await prefs.setStringList(_favoritesKey, updated.toList());
+  }
+
   Uint8List? _getOrDecodeImageBytes(String? url) {
     if (url == null || !url.startsWith('data:image')) return null;
     if (_lastDecodedUrl == url && _memoizedImageBytes != null) {
@@ -64,6 +93,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   void initState() {
     super.initState();
     _currentEvent = widget.event;
+    _loadFavoriteStatus();
     EventService.eventsNotifier.addListener(_onEventsUpdated);
     _startLiveRefresh();
     _loadManagers();
@@ -1257,14 +1287,11 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                             ? Icons.favorite_rounded
                             : Icons.favorite_border_rounded,
                         iconColor: _isFavorite
-                            ? const Color(0xFF881337)
+                            ? const Color(0xFFEF4444)
                             : const Color(0xFF7F1D1D),
                         isDark: isDark,
                         tooltip: 'Favorito',
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(() => _isFavorite = !_isFavorite);
-                        },
+                        onTap: _toggleFavorite,
                       ),
                     ],
                   ),

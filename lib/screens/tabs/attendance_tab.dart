@@ -1749,7 +1749,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
         : (user?.role.displayName ?? 'Colaborador');
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       decoration: BoxDecoration(
         color: _cardBg(context),
         border: Border(bottom: BorderSide(color: _cardBorder(context))),
@@ -1759,23 +1759,29 @@ class _AttendanceTabState extends State<AttendanceTab> {
           AppCachedAvatar(
             imageUrl: user?.photoUrl,
             name: name,
-            size: 42,
+            size: 44,
             backgroundColor: primaryColor,
             textColor: Colors.white,
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 9),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: isDark ? Colors.white : darkSlate,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                SizedBox(
+                  height: 20,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: isDark ? Colors.white : darkSlate,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ),
                 Text(
@@ -1786,7 +1792,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                     color: isDark
                         ? const Color(0xFF94A3B8)
                         : const Color(0xFF64748B),
-                    fontSize: 11,
+                    fontSize: 12,
                   ),
                 ),
               ],
@@ -1795,7 +1801,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
           ValueListenableBuilder<bool>(
             valueListenable: ConnectivityService.isOnlineNotifier,
             builder: (context, online, _) => Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
               decoration: BoxDecoration(
                 color: online
                     ? const Color(0xFFD2F3E2)
@@ -1807,7 +1813,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                 children: [
                   Icon(
                     Icons.circle,
-                    size: 7,
+                    size: 8,
                     color: online ? const Color(0xFF18794E) : Colors.red,
                   ),
                   const SizedBox(width: 5),
@@ -1817,7 +1823,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
                       color: online
                           ? const Color(0xFF155D42)
                           : Colors.red.shade800,
-                      fontSize: 10,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

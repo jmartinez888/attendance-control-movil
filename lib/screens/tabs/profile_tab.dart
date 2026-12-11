@@ -1,7 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../utils/responsive.dart';
 import 'package:image_picker/image_picker.dart';
@@ -13,12 +17,14 @@ import '../../services/theme_service.dart';
 import '../../services/wallpaper_service.dart';
 import '../../services/connectivity_service.dart';
 import '../../services/notification_service.dart';
+import '../../services/event_service.dart';
 import '../../services/api_client.dart';
 import '../../widgets/photo_viewer_dialog.dart';
 import '../../widgets/app_cached_avatar.dart';
 import '../wallpaper_screen.dart';
 import '../login_screen.dart';
 import '../notifications_settings_screen.dart';
+import '../notifications_inbox_screen.dart';
 import '../../widgets/profile_photo_cropper_dialog.dart';
 import '../../widgets/app_toast.dart';
 
@@ -50,10 +56,12 @@ class _ProfileTabState extends State<ProfileTab> {
         final location = prefs.getString('office_location_${user.id}');
         if (mounted) {
           setState(() {
-            if (modality != null && modality.isNotEmpty)
+            if (modality != null && modality.isNotEmpty) {
               _selectedOfficeModality = modality;
-            if (location != null && location.isNotEmpty)
+            }
+            if (location != null && location.isNotEmpty) {
               _selectedOfficeLocation = location;
+            }
           });
         }
       }
@@ -869,11 +877,12 @@ class _ProfileTabState extends State<ProfileTab> {
                                     locationKey, selectedOffice!);
                                 await prefs.setString(
                                     modalityKey, selectedModality);
-                                if (mounted)
+                                if (mounted) {
                                   setState(() {
                                     _selectedOfficeLocation = selectedOffice!;
                                     _selectedOfficeModality = selectedModality;
                                   });
+                                }
                                 if (ctx.mounted) _closeProfileInputDialog(ctx);
                               },
                         style: ElevatedButton.styleFrom(
@@ -2022,9 +2031,10 @@ class _ProfileTabState extends State<ProfileTab> {
                                 onChanged: isSaving
                                     ? null
                                     : (value) {
-                                        if (value != null)
+                                        if (value != null) {
                                           setDialogState(
                                               () => selectedPrefix = value);
+                                        }
                                       },
                               ),
                             ]),
@@ -2127,8 +2137,9 @@ class _ProfileTabState extends State<ProfileTab> {
   String _formatPhoneNumber(String digits) {
     final clean = digits.replaceAll(RegExp(r'\D'), '');
     if (clean.length <= 3) return clean;
-    if (clean.length <= 6)
+    if (clean.length <= 6) {
       return '${clean.substring(0, 3)} ${clean.substring(3)}';
+    }
     return '${clean.substring(0, 3)} ${clean.substring(3, 6)} ${clean.substring(6)}';
   }
 
@@ -3281,7 +3292,6 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 
   // --- DIÁLOGO DE CAMBIO DE CORREO ELECTRÓNICO (PASO 1: ENVIAR OTP -> PASO 2: CONFIRMAR) ---
-  // --- DIÁLOGO DE CAMBIO DE CORREO ELECTRÓNICO (PASO 1: ENVIAR OTP -> PASO 2: CONFIRMAR) ---
   Future<void> _showChangeEmailDialog(UserModel user,
       [BuildContext? sourceContext]) async {
     final dialogContext = sourceContext ?? context;
@@ -3832,7 +3842,7 @@ class _ProfileTabState extends State<ProfileTab> {
                       children: [
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 10),
+                              horizontal: 16, vertical: 15),
                           decoration: BoxDecoration(
                             color: _cardBg(context),
                             border: Border(
@@ -3843,7 +3853,7 @@ class _ProfileTabState extends State<ProfileTab> {
                             AppCachedAvatar(
                                 imageUrl: user.photoUrl,
                                 name: user.fullName,
-                                size: 42,
+                                size: 44,
                                 backgroundColor:
                                     primaryColor.withValues(alpha: 0.18),
                                 textColor: primaryColor),
@@ -3853,14 +3863,24 @@ class _ProfileTabState extends State<ProfileTab> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                  Text(user.fullName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          color:
-                                              isDark ? Colors.white : darkSlate,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w700)),
+                                  SizedBox(
+                                    height: 20,
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        user.fullName,
+                                        maxLines: 1,
+                                        style: TextStyle(
+                                          color: isDark
+                                              ? Colors.white
+                                              : darkSlate,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                   Text(
                                       user.position?.isNotEmpty == true
                                           ? user.position!
@@ -3871,14 +3891,14 @@ class _ProfileTabState extends State<ProfileTab> {
                                           color: isDark
                                               ? const Color(0xFF94A3B8)
                                               : const Color(0xFF64748B),
-                                          fontSize: 11)),
+                                          fontSize: 12)),
                                 ])),
                             ValueListenableBuilder<bool>(
                                 valueListenable:
                                     ConnectivityService.isOnlineNotifier,
                                 builder: (context, online, _) => Container(
                                       padding: const EdgeInsets.symmetric(
-                                          horizontal: 10, vertical: 5),
+                                          horizontal: 13, vertical: 6),
                                       decoration: BoxDecoration(
                                           color: online
                                               ? const Color(0xFFD2F3E2)
@@ -3889,7 +3909,7 @@ class _ProfileTabState extends State<ProfileTab> {
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             Icon(Icons.circle,
-                                                size: 7,
+                                                size: 8,
                                                 color: online
                                                     ? const Color(0xFF18794E)
                                                     : Colors.red),
@@ -3901,7 +3921,7 @@ class _ProfileTabState extends State<ProfileTab> {
                                                         ? const Color(
                                                             0xFF155D42)
                                                         : Colors.red.shade800,
-                                                    fontSize: 10,
+                                                    fontSize: 12,
                                                     fontWeight:
                                                         FontWeight.w600))
                                           ]),
@@ -4361,10 +4381,55 @@ class _ProfileTabState extends State<ProfileTab> {
               child: ListView.separated(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 scrollDirection: Axis.horizontal,
-                itemCount: AppAccentColor.values.length,
+                itemCount: AppAccentColor.values.length + 1,
                 separatorBuilder: (_, __) => const SizedBox(width: 10),
                 itemBuilder: (context, index) {
-                  final item = AppAccentColor.values[index];
+                  if (index == 0) {
+                    final darkSelected =
+                        ThemeService.themeModeNotifier.value == ThemeMode.dark;
+                    return Tooltip(
+                      message: 'Tema oscuro',
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () =>
+                            ThemeService.setThemeMode(ThemeMode.dark),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: darkSelected
+                                  ? primary
+                                  : Colors.transparent,
+                              width: 2,
+                            ),
+                          ),
+                          child: Center(
+                            child: Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF111827),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.grey.withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: Icon(
+                                darkSelected
+                                    ? Icons.dark_mode_rounded
+                                    : Icons.nightlight_round,
+                                size: 18,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+                  final item = AppAccentColor.values[index - 1];
                   final chosen = item == selected;
                   return InkWell(
                     customBorder: const CircleBorder(),
@@ -4379,22 +4444,23 @@ class _ProfileTabState extends State<ProfileTab> {
                               width: 2)),
                       child: Center(
                         child: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                        color: item.accentSample,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.grey.withValues(alpha: 0.35),
-                          width: 1,
-                        ),
-                      ),
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: item.accentSample,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.grey.withValues(alpha: 0.35),
+                              width: 1,
+                            ),
+                          ),
                           child: chosen
                               ? Icon(Icons.check_rounded,
                                   size: 18,
-                                  color: item.accentSample.computeLuminance() > 0.48
-                                      ? const Color(0xFF102027)
-                                      : Colors.white)
+                                  color:
+                                      item.accentSample.computeLuminance() > 0.48
+                                          ? const Color(0xFF102027)
+                                          : Colors.white)
                               : null,
                         ),
                       ),
@@ -5135,7 +5201,46 @@ class _ProfileSettingsScreen extends StatefulWidget {
 }
 
 class _ProfileSettingsScreenState extends State<_ProfileSettingsScreen> {
+  static const _alertToneOptions = <Map<String, Object>>[
+    {
+      'id': 'institucional',
+      'title': 'Brisa (Predeterminado)',
+      'subtitle': 'Tono suave de la app',
+      'icon': Icons.volume_up_rounded,
+    },
+    {
+      'id': 'campana_suave',
+      'title': 'Campana suave',
+      'subtitle': 'Acorde cálido y breve',
+      'icon': Icons.notifications_active_outlined,
+    },
+    {
+      'id': 'alarma_energizada',
+      'title': 'Pulso digital',
+      'subtitle': 'Alerta clara de dos notas',
+      'icon': Icons.multitrack_audio_rounded,
+    },
+    {
+      'id': 'sistema',
+      'title': 'Eco cristal',
+      'subtitle': 'Timbre limpio y nítido',
+      'icon': Icons.doorbell_outlined,
+    },
+    {
+      'id': 'silencio',
+      'title': 'Silencio',
+      'subtitle': 'Solo vibración y aviso visual',
+      'icon': Icons.notifications_off_outlined,
+    },
+  ];
+
   bool _notificationsEnabled = true;
+  bool _vibrationEnabled = true;
+  String _selectedAlertTone = 'institucional';
+  bool _isSoundExpanded = false;
+  int _cacheBytes = 0;
+  bool _isCalculatingCache = true;
+  bool _isClearingCache = false;
 
   @override
   void initState() {
@@ -5143,22 +5248,32 @@ class _ProfileSettingsScreenState extends State<_ProfileSettingsScreen> {
     NotificationService.isMutedNotifier.addListener(_syncNotificationSwitch);
     _notificationsEnabled = !NotificationService.isMutedNotifier.value;
     SharedPreferences.getInstance().then((prefs) {
-      if (mounted)
-        setState(() => _notificationsEnabled =
-            !(prefs.getBool('notifications_muted_v1') ?? false));
+      if (mounted) {
+        setState(() {
+          _notificationsEnabled =
+              !(prefs.getBool('notifications_muted_v1') ?? false);
+          _vibrationEnabled =
+              prefs.getBool('notif_haptic_enabled') ?? true;
+          _selectedAlertTone =
+              prefs.getString('notif_alert_tone') ?? 'institucional';
+        });
+      }
     });
+    _calculateAppCacheSize();
   }
 
   @override
   void dispose() {
     NotificationService.isMutedNotifier.removeListener(_syncNotificationSwitch);
+    NotificationService.stopAudioPreview();
     super.dispose();
   }
 
   void _syncNotificationSwitch() {
-    if (mounted)
+    if (mounted) {
       setState(() =>
           _notificationsEnabled = !NotificationService.isMutedNotifier.value);
+    }
   }
 
   Future<void> _setNotificationsEnabled(bool enabled) async {
@@ -5173,10 +5288,264 @@ class _ProfileSettingsScreenState extends State<_ProfileSettingsScreen> {
     }
   }
 
+  String _alertToneTitle(String tone) {
+    switch (tone) {
+      case 'campana_suave':
+        return 'Campana suave';
+      case 'alarma_energizada':
+        return 'Pulso digital';
+      case 'sistema':
+        return 'Eco cristal';
+      case 'silencio':
+        return 'Silencio';
+      default:
+        return 'Brisa (Predeterminado)';
+    }
+  }
+
+  Future<void> _setAlertTone(String tone) async {
+    setState(() => _selectedAlertTone = tone);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('notif_alert_tone', tone);
+    await NotificationService.reloadPreferences();
+
+    if (tone == 'silencio') {
+      await NotificationService.stopAudioPreview();
+    } else {
+      await NotificationService.previewTone(tone);
+    }
+
+    if (_notificationsEnabled) {
+      await NotificationService.scheduleAllAttendanceReminders();
+      await NotificationService.syncEventSettings(
+        eventsEnabled: prefs.getBool('notif_events') ?? true,
+        closeEnabled: prefs.getBool('notif_event_close') ?? true,
+        events: EventService.eventsNotifier.value,
+      );
+    }
+  }
+
+  Future<void> _setVibrationEnabled(bool enabled) async {
+    setState(() => _vibrationEnabled = enabled);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('notif_haptic_enabled', enabled);
+    await NotificationService.reloadPreferences();
+
+    if (enabled) HapticFeedback.selectionClick();
+    if (_notificationsEnabled) {
+      await NotificationService.scheduleAllAttendanceReminders();
+      await NotificationService.syncEventSettings(
+        eventsEnabled: prefs.getBool('notif_events') ?? true,
+        closeEnabled: prefs.getBool('notif_event_close') ?? true,
+        events: EventService.eventsNotifier.value,
+      );
+    }
+  }
+
+  Widget _buildAlertToneOption({
+    required Map<String, Object> tone,
+    required Color primary,
+    required Color textColor,
+    required Color mutedTextColor,
+    required Color borderColor,
+    required Color cardColor,
+  }) {
+    final id = tone['id']! as String;
+    final selected = id == _selectedAlertTone;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(13),
+        onTap: () => _setAlertTone(id),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 43),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected ? primary.withValues(alpha: .06) : cardColor,
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(
+              color: selected ? primary : borderColor,
+              width: selected ? 1.2 : .8,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(tone['icon']! as IconData, color: primary, size: 17),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      tone['title']! as String,
+                      style: TextStyle(
+                        color: textColor,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      tone['subtitle']! as String,
+                      style: TextStyle(color: mutedTextColor, fontSize: 9.5),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                selected
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                color: selected ? primary : mutedTextColor,
+                size: 17,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<int> _getDirectorySize(Directory dir) async {
+    int total = 0;
+    try {
+      if (!await dir.exists()) return 0;
+      await for (final entity
+          in dir.list(recursive: true, followLinks: false)) {
+        if (entity is File) {
+          try {
+            total += await entity.length();
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+    return total;
+  }
+
+  Future<void> _clearDirectoryContents(Directory dir) async {
+    try {
+      if (!await dir.exists()) return;
+      await for (final entity in dir.list(followLinks: false)) {
+        try {
+          await entity.delete(recursive: true);
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _calculateAppCacheSize() async {
+    if (mounted) setState(() => _isCalculatingCache = true);
+    int totalBytes = 0;
+
+    try {
+      totalBytes += PaintingBinding.instance.imageCache.currentSizeBytes;
+    } catch (_) {}
+
+    if (!kIsWeb) {
+      final visitedPaths = <String>{};
+
+      try {
+        final tempDir = await getTemporaryDirectory();
+        if (visitedPaths.add(tempDir.path)) {
+          totalBytes += await _getDirectorySize(tempDir);
+        }
+      } catch (_) {}
+
+      try {
+        final appCacheDir = await getApplicationCacheDirectory();
+        if (visitedPaths.add(appCacheDir.path)) {
+          totalBytes += await _getDirectorySize(appCacheDir);
+        }
+      } catch (_) {}
+    }
+
+    if (mounted) {
+      setState(() {
+        _cacheBytes = totalBytes;
+        _isCalculatingCache = false;
+      });
+    }
+  }
+
+  String _formatCacheSize(int bytes) {
+    if (bytes <= 0) return '0.0 MB en uso';
+    final mb = bytes / (1024 * 1024);
+    if (mb < 0.1) {
+      final kb = bytes / 1024;
+      if (kb < 1) return '0.0 MB en uso';
+      return '${kb.toStringAsFixed(1)} KB en uso';
+    }
+    return '${mb.toStringAsFixed(1)} MB en uso';
+  }
+
+  Future<void> _clearAppCache() async {
+    if (_isClearingCache) return;
+    setState(() => _isClearingCache = true);
+
+    try {
+      // 1. Limpiar caché de imágenes en memoria de Flutter
+      PaintingBinding.instance.imageCache.clear();
+      PaintingBinding.instance.imageCache.clearLiveImages();
+
+      // 2. Limpiar caché de imágenes/archivos descargados (CachedNetworkImage / DefaultCacheManager)
+      try {
+        await DefaultCacheManager().emptyCache();
+      } catch (_) {}
+
+      // 3. Limpiar directorios temporales y de caché de la app sin tocar sesión ni preferencias
+      if (!kIsWeb) {
+        final visitedPaths = <String>{};
+
+        try {
+          final tempDir = await getTemporaryDirectory();
+          if (visitedPaths.add(tempDir.path)) {
+            await _clearDirectoryContents(tempDir);
+          }
+        } catch (_) {}
+
+        try {
+          final appCacheDir = await getApplicationCacheDirectory();
+          if (visitedPaths.add(appCacheDir.path)) {
+            await _clearDirectoryContents(appCacheDir);
+          }
+        } catch (_) {}
+      }
+
+      await NotificationService.clearInbox();
+      await _calculateAppCacheSize();
+
+      if (!mounted) return;
+      AppToast.show(
+        context,
+        title: 'Caché borrada',
+        subtitle: 'Se liberó el almacenamiento temporal de la app.',
+        icon: Icons.cleaning_services_rounded,
+        accentColor: ThemeService.primaryColor(context),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      AppToast.show(
+        context,
+        title: 'No se pudo borrar la caché',
+        subtitle: '$e',
+        icon: Icons.error_outline_rounded,
+        accentColor: const Color(0xFFEF4444),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isClearingCache = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textColor = isDark ? Colors.white : const Color(0xFF111827);
+    final mutedTextColor =
+        isDark ? const Color(0xFFB3C0C8) : const Color(0xFF52636B);
     final hasWallpaper = WallpaperService.currentWallpaper.hasWallpaper;
     final pageColor =
         hasWallpaper ? Colors.transparent : ThemeService.scaffoldBg(context);
@@ -5186,6 +5555,8 @@ class _ProfileSettingsScreenState extends State<_ProfileSettingsScreen> {
         : (isDark ? const Color(0xFF111C20) : Colors.white);
     final borderColor =
         isDark ? const Color(0xFF3A4A4F) : const Color(0xFFC5D0D1);
+    final iconCircleBg =
+        isDark ? const Color(0xFF1C2A2F) : const Color(0xFFF1F4F4);
 
     Widget settingsRow(
         {required IconData icon,
@@ -5211,10 +5582,7 @@ class _ProfileSettingsScreenState extends State<_ProfileSettingsScreen> {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF1C2A2F)
-                        : const Color(0xFFF1F4F4),
-                    shape: BoxShape.circle),
+                    color: iconCircleBg, shape: BoxShape.circle),
                 child: Icon(icon, color: primary, size: 19)),
             const SizedBox(width: 16),
             Expanded(
@@ -5231,11 +5599,7 @@ class _ProfileSettingsScreenState extends State<_ProfileSettingsScreen> {
                   Text(subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          color: isDark
-                              ? const Color(0xFFB3C0C8)
-                              : const Color(0xFF52636B),
-                          fontSize: 11.5)),
+                      style: TextStyle(color: mutedTextColor, fontSize: 11.5)),
                 ])),
             Icon(Icons.chevron_right_rounded, color: primary, size: 21),
           ]),
@@ -5273,127 +5637,383 @@ class _ProfileSettingsScreenState extends State<_ProfileSettingsScreen> {
             ]),
           ),
           Expanded(
-              child: Padding(
-            padding: const EdgeInsets.fromLTRB(13, 20, 13, 14),
-            child: Responsive.constrained(context,
-                maxTabletWidth: 600,
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text('Cuenta y seguridad',
-                          style: TextStyle(
-                              color: textColor,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 9),
-                      Container(
-                          decoration: BoxDecoration(
-                              color: cardColor,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: borderColor)),
-                          child: Column(children: [
-                            settingsRow(
-                                icon: Icons.lock_outline_rounded,
-                                title: 'Cambiar contraseña',
-                                subtitle: 'Actualiza tu clave de acceso',
-                                onTap: () => widget.onChangePassword(context),
-                                divider: true),
-                            settingsRow(
-                                icon: Icons.mail_outline_rounded,
-                                title: 'Cambiar correo electrónico',
-                                subtitle: widget.email,
-                                onTap: () => widget.onChangeEmail(context)),
-                          ])),
-                      const SizedBox(height: 20),
-                      Text('Preferencias',
-                          style: TextStyle(
-                              color: textColor,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 9),
-                      Container(
-                        constraints: const BoxConstraints(minHeight: 98),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 20, vertical: 14),
-                        decoration: BoxDecoration(
-                            color: cardColor,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: borderColor)),
-                        child: Row(children: [
-                          Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                  color: isDark
-                                      ? const Color(0xFF1C2A2F)
-                                      : const Color(0xFFF1F4F4),
-                                  shape: BoxShape.circle),
-                              child: Icon(Icons.notifications_none_rounded,
-                                  color: primary, size: 19)),
-                          const SizedBox(width: 16),
-                          Expanded(
-                              child: InkWell(
-                                  onTap: () => Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                          builder: (_) =>
-                                              const NotificationsSettingsScreen())),
-                                  child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Text('Notificaciones',
-                                            style: TextStyle(
-                                                color: textColor,
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w600)),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                            _notificationsEnabled
-                                                ? 'Activadas · Recordatorios de turno'
-                                                : 'Desactivadas',
-                                            maxLines: 2,
-                                            style: TextStyle(
-                                                color: isDark
-                                                    ? const Color(0xFFB3C0C8)
-                                                    : const Color(0xFF52636B),
-                                                fontSize: 11.5)),
-                                      ]))),
-                          const SizedBox(width: 8),
-                          Switch.adaptive(
-                              value: _notificationsEnabled,
-                              onChanged: _setNotificationsEnabled,
-                              activeTrackColor: primary,
-                              activeThumbColor: Colors.white),
-                        ]),
-                      ),
-                      const Spacer(),
-                      SizedBox(
-                          height: 52,
-                          child: ElevatedButton.icon(
-                            onPressed: () => widget.onLogout(context),
-                            icon: Icon(Icons.logout_rounded,
-                                size: 18,
-                                color: isDark
-                                    ? const Color(0xFFFF8A80)
-                                    : const Color(0xFFB42318)),
-                            label: Text('Cerrar sesión',
+              child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(13, 20, 13, 14),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: (constraints.maxHeight - 34).clamp(0, double.infinity),
+                ),
+                child: IntrinsicHeight(
+                  child: Responsive.constrained(context,
+                      maxTabletWidth: 600,
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text('Cuenta y seguridad',
                                 style: TextStyle(
-                                    color: isDark
-                                        ? const Color(0xFFFF8A80)
-                                        : const Color(0xFFB42318),
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 13)),
-                            style: ElevatedButton.styleFrom(
-                                backgroundColor: isDark
-                                    ? const Color(0xFF482523)
-                                    : const Color(0xFFFFDAD6),
-                                elevation: 0,
-                                shape: const StadiumBorder()),
-                          )),
-                      const SizedBox(height: 30),
-                    ])),
+                                    color: textColor,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 9),
+                            Container(
+                                decoration: BoxDecoration(
+                                    color: cardColor,
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(color: borderColor)),
+                                child: Column(children: [
+                                  settingsRow(
+                                      icon: Icons.lock_outline_rounded,
+                                      title: 'Cambiar contraseña',
+                                      subtitle: 'Actualiza tu clave de acceso',
+                                      onTap: () =>
+                                          widget.onChangePassword(context),
+                                      divider: true),
+                                  settingsRow(
+                                      icon: Icons.mail_outline_rounded,
+                                      title: 'Cambiar correo electrónico',
+                                      subtitle: widget.email,
+                                      onTap: () =>
+                                          widget.onChangeEmail(context)),
+                                ])),
+                            const SizedBox(height: 20),
+                            Text('Preferencias',
+                                style: TextStyle(
+                                    color: textColor,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 9),
+                            Container(
+                              decoration: BoxDecoration(
+                                  color: cardColor,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(color: borderColor)),
+                              child: Column(children: [
+                                Container(
+                                  constraints:
+                                      const BoxConstraints(minHeight: 82),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 20, vertical: 13),
+                                  decoration: BoxDecoration(
+                                    border: Border(
+                                      bottom: BorderSide(color: borderColor),
+                                    ),
+                                  ),
+                                  child: Row(children: [
+                                    Container(
+                                        width: 40,
+                                        height: 40,
+                                        decoration: BoxDecoration(
+                                            color: iconCircleBg,
+                                            shape: BoxShape.circle),
+                                        child: Icon(
+                                            Icons.notifications_none_rounded,
+                                            color: primary,
+                                            size: 19)),
+                                    const SizedBox(width: 16),
+                                    Expanded(
+                                        child: InkWell(
+                                            onTap: () => Navigator.of(context)
+                                                .push(MaterialPageRoute(
+                                                    builder: (_) =>
+                                                        const NotificationsSettingsScreen())),
+                                            child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                children: [
+                                                  Text('Notificaciones',
+                                                      style: TextStyle(
+                                                          color: textColor,
+                                                          fontSize: 14,
+                                                          fontWeight:
+                                                              FontWeight.w600)),
+                                                  const SizedBox(height: 4),
+                                                  Text(
+                                                      _notificationsEnabled
+                                                          ? 'Activadas · Recordatorios de turno'
+                                                          : 'Desactivadas',
+                                                      maxLines: 2,
+                                                      style: TextStyle(
+                                                          color: mutedTextColor,
+                                                          fontSize: 11.5)),
+                                                ]))),
+                                    const SizedBox(width: 8),
+                                    Switch.adaptive(
+                                        value: _notificationsEnabled,
+                                        onChanged: _setNotificationsEnabled,
+                                        activeTrackColor: primary,
+                                        activeThumbColor: Colors.white),
+                                  ]),
+                                ),
+                                InkWell(
+                                  onTap: () => setState(() =>
+                                      _isSoundExpanded = !_isSoundExpanded),
+                                  child: Container(
+                                    constraints:
+                                        const BoxConstraints(minHeight: 76),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 20, vertical: 11),
+                                    decoration: BoxDecoration(
+                                      border: Border(
+                                        bottom: BorderSide(
+                                          color: borderColor,
+                                          width: _isSoundExpanded ? .8 : 0,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Row(children: [
+                                      Container(
+                                          width: 40,
+                                          height: 40,
+                                          decoration: BoxDecoration(
+                                              color: iconCircleBg,
+                                              shape: BoxShape.circle),
+                                          child: Icon(Icons.music_note_rounded,
+                                              color: primary, size: 19)),
+                                      const SizedBox(width: 16),
+                                      Expanded(
+                                          child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                            Text('Sonido de notificaciones',
+                                                style: TextStyle(
+                                                    color: textColor,
+                                                    fontSize: 14,
+                                                    fontWeight:
+                                                        FontWeight.w600)),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                                _alertToneTitle(
+                                                    _selectedAlertTone),
+                                                style: TextStyle(
+                                                    color: mutedTextColor,
+                                                    fontSize: 11.5)),
+                                          ])),
+                                      Icon(
+                                        _isSoundExpanded
+                                            ? Icons.keyboard_arrow_up_rounded
+                                            : Icons.keyboard_arrow_down_rounded,
+                                        color: primary,
+                                        size: 22,
+                                      ),
+                                    ]),
+                                  ),
+                                ),
+                                if (_isSoundExpanded)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                        16, 10, 16, 8),
+                                    child: Column(
+                                      children: _alertToneOptions
+                                          .map((tone) => _buildAlertToneOption(
+                                                tone: tone,
+                                                primary: primary,
+                                                textColor: textColor,
+                                                mutedTextColor: mutedTextColor,
+                                                borderColor: borderColor,
+                                                cardColor: cardColor,
+                                              ))
+                                          .toList(),
+                                    ),
+                                  ),
+                                Container(
+                                  constraints:
+                                      const BoxConstraints(minHeight: 76),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 20, vertical: 11),
+                                  decoration: BoxDecoration(
+                                    border: Border(
+                                      top: BorderSide(color: borderColor),
+                                    ),
+                                  ),
+                                  child: Row(children: [
+                                    Container(
+                                        width: 40,
+                                        height: 40,
+                                        decoration: BoxDecoration(
+                                            color: iconCircleBg,
+                                            shape: BoxShape.circle),
+                                        child: Icon(Icons.vibration_rounded,
+                                            color: primary, size: 19)),
+                                    const SizedBox(width: 16),
+                                    Expanded(
+                                        child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                          Text('Vibración de notificaciones',
+                                              style: TextStyle(
+                                                  color: textColor,
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w600)),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                              _vibrationEnabled
+                                                  ? 'Activada · Vibración al recibir avisos'
+                                                  : 'Desactivada',
+                                              maxLines: 2,
+                                              style: TextStyle(
+                                                  color: mutedTextColor,
+                                                  fontSize: 11.5)),
+                                        ])),
+                                    const SizedBox(width: 8),
+                                    Switch.adaptive(
+                                      value: _vibrationEnabled,
+                                      onChanged: _setVibrationEnabled,
+                                      activeTrackColor: primary,
+                                      activeThumbColor: Colors.white,
+                                    ),
+                                  ]),
+                                ),
+                                Container(
+                                  decoration: BoxDecoration(
+                                    border: Border(
+                                      top: BorderSide(color: borderColor),
+                                    ),
+                                  ),
+                                  child: settingsRow(
+                                    icon: Icons.inbox_outlined,
+                                    title: 'Ver todas las notificaciones',
+                                    subtitle:
+                                        'Bandeja de avisos y recordatorios',
+                                    onTap: () => Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            const NotificationsInboxScreen(),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ]),
+                            ),
+                            const SizedBox(height: 20),
+                            Text('Almacenamiento',
+                                style: TextStyle(
+                                    color: textColor,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 9),
+                            Container(
+                              constraints: const BoxConstraints(minHeight: 98),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 20, vertical: 14),
+                              decoration: BoxDecoration(
+                                  color: cardColor,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(color: borderColor)),
+                              child: Row(children: [
+                                Container(
+                                    width: 40,
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                        color: iconCircleBg,
+                                        shape: BoxShape.circle),
+                                    child: Icon(
+                                        Icons.cleaning_services_outlined,
+                                        color: primary,
+                                        size: 19)),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                    child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                      Text('Caché de la app',
+                                          style: TextStyle(
+                                              color: textColor,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600,
+                                              height: 1.2)),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                          _isCalculatingCache
+                                              ? 'Calculando...'
+                                              : _formatCacheSize(_cacheBytes),
+                                          style: TextStyle(
+                                              color: mutedTextColor,
+                                              fontSize: 11.5,
+                                              height: 1.25)),
+                                    ])),
+                                const SizedBox(width: 10),
+                                OutlinedButton.icon(
+                                  onPressed:
+                                      _isClearingCache ? null : _clearAppCache,
+                                  icon: _isClearingCache
+                                      ? SizedBox(
+                                          width: 15,
+                                          height: 15,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: primary,
+                                          ),
+                                        )
+                                      : Icon(
+                                          Icons.delete_sweep_outlined,
+                                          size: 17,
+                                          color: primary,
+                                        ),
+                                  label: Text(
+                                    _isClearingCache
+                                        ? 'Borrando...'
+                                        : 'Borrar caché',
+                                    style: TextStyle(
+                                      color: textColor,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    backgroundColor: isDark
+                                        ? const Color(0xFF172429)
+                                        : const Color(0xFFF6F8F8),
+                                    side: BorderSide(color: borderColor),
+                                    shape: const StadiumBorder(),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 10),
+                                    minimumSize: const Size(0, 38),
+                                  ),
+                                ),
+                              ]),
+                            ),
+                            const Spacer(),
+                            const SizedBox(height: 24),
+                            SizedBox(
+                                height: 52,
+                                child: ElevatedButton.icon(
+                                  onPressed: () => widget.onLogout(context),
+                                  icon: Icon(Icons.logout_rounded,
+                                      size: 18,
+                                      color: isDark
+                                          ? const Color(0xFFFF8A80)
+                                          : const Color(0xFFB42318)),
+                                  label: Text('Cerrar sesión',
+                                      style: TextStyle(
+                                          color: isDark
+                                              ? const Color(0xFFFF8A80)
+                                              : const Color(0xFFB42318),
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13)),
+                                  style: ElevatedButton.styleFrom(
+                                      backgroundColor: isDark
+                                          ? const Color(0xFF482523)
+                                          : const Color(0xFFFFDAD6),
+                                      elevation: 0,
+                                      shape: const StadiumBorder()),
+                                )),
+                            const SizedBox(height: 24),
+                          ])),
+                ),
+              ),
+            ),
           )),
         ]),
       ),

@@ -130,14 +130,16 @@ class _NotificationsSettingsScreenState extends State<NotificationsSettingsScree
   String get _alertToneLabel {
     switch (_alertToneId) {
       case 'campana_suave':
-        return 'Campana Suave Institucional';
+        return 'Campana suave';
       case 'alarma_energizada':
-        return 'Alerta Enérgica de Marcado';
+        return 'Pulso digital';
       case 'sistema':
-        return 'Predeterminado del Sistema (Móvil)';
+        return 'Eco cristal';
+      case 'silencio':
+        return 'Silencio';
       case 'institucional':
       default:
-        return 'Sonido institucional predeterminado (IIAP Core)';
+        return 'Brisa (Predeterminado)';
     }
   }
 
@@ -412,23 +414,28 @@ class _NotificationsSettingsScreenState extends State<NotificationsSettingsScree
     final tones = [
       {
         'id': 'institucional',
-        'title': 'Sonido Institucional (IIAP Core)',
-        'desc': 'Tono oficial sobrio y armónico optimizado para el personal',
+        'title': 'Brisa (Predeterminado)',
+        'desc': 'Tono suave de la app',
       },
       {
         'id': 'campana_suave',
-        'title': 'Campana Suave de Entrada',
-        'desc': 'Sonido acústico tenue para alertas amigables de jornada',
+        'title': 'Campana suave',
+        'desc': 'Acorde cálido y breve',
       },
       {
         'id': 'alarma_energizada',
-        'title': 'Alerta Enérgica de Marcado',
-        'desc': 'Máxima perceptibilidad para no olvidar tu marcación diaria',
+        'title': 'Pulso digital',
+        'desc': 'Alerta clara de dos notas',
       },
       {
         'id': 'sistema',
-        'title': 'Predeterminado del Sistema Móvil',
-        'desc': 'Utiliza el timbre de notificaciones nativo de tu teléfono',
+        'title': 'Eco cristal',
+        'desc': 'Timbre limpio y nítido',
+      },
+      {
+        'id': 'silencio',
+        'title': 'Silencio',
+        'desc': 'Solo vibración y aviso visual',
       },
     ];
 

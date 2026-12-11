@@ -1,5 +1,6 @@
 // ignore_for_file: constant_identifier_names
 import 'dart:io';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:local_notifier/local_notifier.dart';
@@ -21,6 +22,7 @@ class NotificationService {
   static final Set<String> _cancelledEventReminderIds = <String>{};
 
   static const String _keyNotificationsMuted = 'notifications_muted_v1';
+  static const String _keyNotificationInbox = 'notification_inbox_v1';
   static final ValueNotifier<bool> isMutedNotifier = ValueNotifier<bool>(false);
 
   static bool _cachedHapticEnabled = true;
@@ -58,6 +60,7 @@ class NotificationService {
   static Future<void> previewTone(String tone) async {
     try {
       await _audioPlayer.stop();
+      if (tone == 'silencio') return;
       final soundPath = getAssetSoundPath(tone);
       await _audioPlayer.play(AssetSource(soundPath));
     } catch (e) {
@@ -79,6 +82,109 @@ class NotificationService {
       _cachedHighPriorityDoze = prefs.getBool('notif_high_priority_doze') ?? true;
       _cachedTone = prefs.getString('notif_alert_tone') ?? 'institucional';
     } catch (_) {}
+  }
+
+  static Future<List<Map<String, dynamic>>> getInbox() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_keyNotificationInbox);
+      if (raw == null || raw.isEmpty) return [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      final entries = decoded
+          .whereType<Map>()
+          .map((entry) => Map<String, dynamic>.from(entry))
+          .toList();
+      entries.sort((a, b) => DateTime.tryParse('${b['date']}')
+          ?.compareTo(DateTime.tryParse('${a['date']}') ?? DateTime(0)) ?? 0);
+      return entries;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> markInboxRead(String key) async {
+    final entries = await getInbox();
+    for (final entry in entries) {
+      if (entry['key'] == key) entry['read'] = true;
+    }
+    await _saveInbox(entries);
+  }
+
+  static Future<void> markAllInboxRead() async {
+    final entries = await getInbox();
+    for (final entry in entries) {
+      entry['read'] = true;
+    }
+    await _saveInbox(entries);
+  }
+
+  static Future<void> clearInbox() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_keyNotificationInbox);
+    } catch (_) {}
+  }
+
+  static Future<void> _saveInbox(List<Map<String, dynamic>> entries) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_keyNotificationInbox, jsonEncode(entries));
+    } catch (_) {}
+  }
+
+  static Future<void> _recordInboxEntry({
+    required int id,
+    required String title,
+    required String body,
+    DateTime? scheduledAt,
+  }) async {
+    final entries = await getInbox();
+    final date = scheduledAt ?? DateTime.now();
+    final key = scheduledAt == null
+        ? '$id-${DateTime.now().microsecondsSinceEpoch}'
+        : '$id-${date.millisecondsSinceEpoch}';
+    final existingIndex = entries.indexWhere((entry) => entry['key'] == key);
+    final previous = existingIndex == -1 ? null : entries[existingIndex];
+    final record = <String, dynamic>{
+      'key': key,
+      'id': id,
+      'title': title,
+      'body': body,
+      'date': date.toIso8601String(),
+      'read': previous?['read'] == true,
+      'scheduled': scheduledAt != null,
+      'cancelled': false,
+    };
+    if (existingIndex == -1) {
+      entries.add(record);
+    } else {
+      entries[existingIndex] = record;
+    }
+    final cutoff = DateTime.now().subtract(const Duration(days: 180));
+    entries.removeWhere((entry) {
+      final entryDate = DateTime.tryParse('${entry['date']}');
+      return entryDate != null && entryDate.isBefore(cutoff);
+    });
+    await _saveInbox(entries);
+  }
+
+  static Future<void> _markScheduledEntriesCancelled(int? id) async {
+    final entries = await getInbox();
+    final now = DateTime.now();
+    var changed = false;
+    for (final entry in entries) {
+      final date = DateTime.tryParse('${entry['date']}');
+      if (entry['scheduled'] == true &&
+          (id == null || entry['id'] == id) &&
+          date != null &&
+          date.isAfter(now) &&
+          entry['cancelled'] != true) {
+        entry['cancelled'] = true;
+        changed = true;
+      }
+    }
+    if (changed) await _saveInbox(entries);
   }
 
   /// Alterna el modo silencio de notificaciones. Devuelve true si quedó silenciado.
@@ -213,6 +319,7 @@ class NotificationService {
     // de tono acústico, vibración y prioridad sin quedar atado a la caché inmutable del canal anterior
     final String effectiveChannelId = '${channelId}_${_cachedTone}_${vib ? 'v1' : 'v0'}_${doze ? 'hi' : 'std'}';
 
+    final soundEnabled = _cachedTone != 'silencio';
     final String rawSound = getRawSoundResource(_cachedTone);
     final RawResourceAndroidNotificationSound androidSound =
         RawResourceAndroidNotificationSound(rawSound);
@@ -227,8 +334,8 @@ class NotificationService {
       icon: '@mipmap/ic_launcher',
       enableVibration: vib,
       vibrationPattern: vib ? Int64List.fromList([0, 250, 200, 250]) : null,
-      playSound: true,
-      sound: androidSound,
+      playSound: soundEnabled,
+      sound: soundEnabled ? androidSound : null,
       fullScreenIntent: false,
       category: AndroidNotificationCategory.reminder,
     );
@@ -236,8 +343,8 @@ class NotificationService {
     final darwinDetails = DarwinNotificationDetails(
       presentAlert: true,
       presentBadge: true,
-      presentSound: true,
-      sound: '$rawSound.mp3',
+      presentSound: soundEnabled,
+      sound: soundEnabled ? '$rawSound.mp3' : null,
     );
 
     return NotificationDetails(
@@ -264,14 +371,17 @@ class NotificationService {
         final notification = LocalNotification(
           title: title,
           body: body,
+          silent: _cachedTone == 'silencio',
         );
         await notification.show();
         previewTone(_cachedTone);
+        await _recordInboxEntry(id: id, title: title, body: body);
         return;
       }
 
       final details = _getNotificationDetails();
       await _notificationsPlugin.show(id, title, body, details, payload: payload);
+      await _recordInboxEntry(id: id, title: title, body: body);
     } catch (e) {
       debugPrint('Error mostrando notificación: $e');
     }
@@ -293,6 +403,7 @@ class NotificationService {
         await _notificationsPlugin.cancel(id);
       }
     } catch (_) {}
+    await _markScheduledEntriesCancelled(id);
   }
 
   /// Cancela todas las notificaciones programadas
@@ -302,6 +413,7 @@ class NotificationService {
         await _notificationsPlugin.cancelAll();
       }
     } catch (_) {}
+    await _markScheduledEntriesCancelled(null);
   }
 
   static Future<void> _cancelAttendanceAlarm(int baseId) async {
@@ -385,6 +497,12 @@ class NotificationService {
             matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
           );
         }
+        await _recordInboxEntry(
+          id: notificationId,
+          title: title,
+          body: body,
+          scheduledAt: scheduledTime,
+        );
       }
       debugPrint('Recordatorios de asistencia programados de lunes a viernes para id=$id a las $hour:$minute');
     } catch (e) {
@@ -604,6 +722,12 @@ class NotificationService {
                   UILocalNotificationDateInterpretation.absoluteTime,
             );
           }
+          await _recordInboxEntry(
+            id: id1Hour,
+            title: 'Evento IIAP en 1 hora',
+            body: 'En 1 hora inicia "$title" en $location.',
+            scheduledAt: oneHourBefore,
+          );
         }
 
         // Notificación anticipada según preferencia (por defecto 15 minutos antes)
@@ -633,6 +757,12 @@ class NotificationService {
                   UILocalNotificationDateInterpretation.absoluteTime,
             );
           }
+          await _recordInboxEntry(
+            id: id15Min,
+            title: '¡Tu evento IIAP comienza pronto!',
+            body: '"$title" inicia en $leadText en $location.',
+            scheduledAt: leadBefore,
+          );
         }
       }
 
@@ -669,6 +799,13 @@ class NotificationService {
                 UILocalNotificationDateInterpretation.absoluteTime,
           );
         }
+        await _recordInboxEntry(
+          id: idClose,
+          title: 'Cierre de Evento IIAP',
+          body:
+              'El evento "$title" ha culminado. Recuerda registrar tu salida o marcado final.',
+          scheduledAt: endDate,
+        );
       }
     } catch (e) {
       debugPrint('Error programando recordatorio de evento: $e');
