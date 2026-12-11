@@ -177,7 +177,7 @@ class MyApp extends StatelessWidget {
                 statusBarBrightness: hasWallpaper ? Brightness.dark : Brightness.light,
               ),
             ),
-            pageTransitionsTheme: const PageTransitionsTheme(
+            pageTransitionsTheme: PageTransitionsTheme(
               builders: {
                 TargetPlatform.android: CupertinoPageTransitionsBuilder(),
                 TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
