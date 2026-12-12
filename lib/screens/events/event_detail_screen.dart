@@ -724,7 +724,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         userId: currentUser.id,
         userName: currentUser.fullName,
         userEmail: currentUser.email,
-        userDepartment: currentUser.department,
+        userDepartment: null,
         userPosition: currentUser.position,
         documentNumber: currentUser.documentNumber,
         registeredAt: DateTime.now(),

@@ -32,7 +32,6 @@ class _NotificationsSettingsScreenState extends State<NotificationsSettingsScree
   String _afternoonEntryTime = '14:00';
   String _afternoonExitTime = '19:00';
   int _leadMinutes = 15;
-  String _alertToneId = 'institucional';
 
   bool _isLoading = true;
 
@@ -80,7 +79,6 @@ class _NotificationsSettingsScreenState extends State<NotificationsSettingsScree
           _afternoonEntryTime = prefs.getString('notif_afternoon_entry_time') ?? '14:00';
           _afternoonExitTime = prefs.getString('notif_afternoon_exit_time') ?? '19:00';
           _leadMinutes = prefs.getInt('notif_events_lead_minutes') ?? 15;
-          _alertToneId = prefs.getString('notif_alert_tone') ?? 'institucional';
 
           _isLoading = false;
         });
@@ -125,22 +123,6 @@ class _NotificationsSettingsScreenState extends State<NotificationsSettingsScree
       return '$h HORA${h > 1 ? 'S' : ''} ANTES';
     }
     return '$_leadMinutes MIN ANTES';
-  }
-
-  String get _alertToneLabel {
-    switch (_alertToneId) {
-      case 'campana_suave':
-        return 'Campana suave';
-      case 'alarma_energizada':
-        return 'Pulso digital';
-      case 'sistema':
-        return 'Eco cristal';
-      case 'silencio':
-        return 'Silencio';
-      case 'institucional':
-      default:
-        return 'Brisa (Predeterminado)';
-    }
   }
 
   Future<void> _toggleMasterSwitch(bool value) async {
@@ -405,184 +387,6 @@ class _NotificationsSettingsScreenState extends State<NotificationsSettingsScree
         );
       },
     );
-  }
-
-  Future<void> _selectTone() async {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryColor = ThemeService.primaryColor(context);
-    final cardBg = ThemeService.cardBg(context);
-    final tones = [
-      {
-        'id': 'institucional',
-        'title': 'Brisa (Predeterminado)',
-        'desc': 'Tono suave de la app',
-      },
-      {
-        'id': 'campana_suave',
-        'title': 'Campana suave',
-        'desc': 'Acorde cálido y breve',
-      },
-      {
-        'id': 'alarma_energizada',
-        'title': 'Pulso digital',
-        'desc': 'Alerta clara de dos notas',
-      },
-      {
-        'id': 'sistema',
-        'title': 'Eco cristal',
-        'desc': 'Timbre limpio y nítido',
-      },
-      {
-        'id': 'silencio',
-        'title': 'Silencio',
-        'desc': 'Solo vibración y aviso visual',
-      },
-    ];
-
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: isDark ? cardBg : Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (modalCtx, setModalState) {
-            return SafeArea(
-              child: Responsive.constrained(
-                context,
-                maxTabletWidth: 500,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.of(context).size.height * 0.85,
-                  ),
-                  child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Center(
-                          child: Container(
-                            width: 40,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: isDark ? Colors.white24 : Colors.black12,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        Text(
-                          'Tono de Alerta y Notificación',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: isDark ? Colors.white : const Color(0xFF0F172A),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Toca cualquier tono para escuchar su sonido acústico y elegir tu preferido.',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        ...tones.map((t) {
-                          final isSelected = t['id'] == _alertToneId;
-                          return ListTile(
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            tileColor: isSelected
-                                ? (isDark ? primaryColor.withValues(alpha: 0.18) : primaryColor.withValues(alpha: 0.12))
-                                : Colors.transparent,
-                            contentPadding: const EdgeInsets.symmetric(vertical: 2, horizontal: 12),
-                            leading: Icon(
-                              isSelected ? Icons.check_circle_rounded : Icons.radio_button_off_rounded,
-                              color: isSelected ? primaryColor : (isDark ? Colors.white38 : Colors.black38),
-                              size: 22,
-                            ),
-                            title: Text(
-                              t['title']!,
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                                color: isDark ? Colors.white : const Color(0xFF0F172A),
-                              ),
-                            ),
-                            subtitle: Text(
-                              t['desc']!,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                              ),
-                            ),
-                            trailing: isSelected
-                                ? Icon(Icons.volume_up_rounded, color: primaryColor, size: 20)
-                                : null,
-                            onTap: () async {
-                              setModalState(() => _alertToneId = t['id']!);
-                              if (mounted) setState(() => _alertToneId = t['id']!);
-
-                              // 1. Reproducir sonido de inmediato al tocar
-                              await NotificationService.previewTone(t['id']!);
-
-                              // 2. Vibración háptica si está habilitada
-                              if (_notifHapticEnabled) {
-                                if (t['id'] == 'alarma_energizada') {
-                                  HapticFeedback.heavyImpact();
-                                } else if (t['id'] == 'campana_suave') {
-                                  HapticFeedback.lightImpact();
-                                } else {
-                                  HapticFeedback.selectionClick();
-                                }
-                              }
-
-                              // 3. Persistir selección
-                              final prefs = await SharedPreferences.getInstance();
-                              await prefs.setString('notif_alert_tone', t['id']!);
-                              await NotificationService.reloadPreferences();
-                              if (_isMasterEnabled) {
-                                await NotificationService.scheduleAllAttendanceReminders();
-                                await NotificationService.syncEventSettings(
-                                  eventsEnabled: _notifEvents,
-                                  closeEnabled: _notifEventClose,
-                                  events: EventService.eventsNotifier.value,
-                                );
-                              }
-                            },
-                          );
-                        }),
-                        const SizedBox(height: 18),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 48,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: primaryColor,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                            ),
-                            onPressed: () {
-                              NotificationService.stopAudioPreview();
-                              Navigator.pop(ctx);
-                            },
-                            child: const Text('Aceptar y Guardar', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    ).then((_) => NotificationService.stopAudioPreview());
   }
 
   @override
@@ -994,21 +798,6 @@ class _NotificationsSettingsScreenState extends State<NotificationsSettingsScree
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Expanded(
-                                    child: _buildActionTile(
-                                      title: 'Tono de Alerta',
-                                      subtitle: _alertToneLabel,
-                                      icon: Icons.volume_up_rounded,
-                                      onTap: _selectTone,
-                                      isDark: isDark,
-                                      cardBg: cardBg,
-                                      cardBorder: cardBorder,
-                                      textWhite: textWhite,
-                                      textSub: textSub,
-                                      primaryColor: primaryColor,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
                                     child: _buildSimpleCard(
                                       title: 'Vibración Háptica',
                                       subtitle: 'Resonancia táctil doble al sonar alarma',
@@ -1042,18 +831,6 @@ class _NotificationsSettingsScreenState extends State<NotificationsSettingsScree
                                 primaryColor: primaryColor,
                               ),
                             ] else ...[
-                              _buildActionTile(
-                                title: 'Tono de Alerta',
-                                subtitle: _alertToneLabel,
-                                icon: Icons.volume_up_rounded,
-                                onTap: _selectTone,
-                                isDark: isDark,
-                                cardBg: cardBg,
-                                cardBorder: cardBorder,
-                                textWhite: textWhite,
-                                textSub: textSub,
-                                primaryColor: primaryColor,
-                              ),
                               _buildSimpleCard(
                                 title: 'Vibración Háptica',
                                 subtitle: 'Resonancia táctil doble al sonar alarma',

@@ -138,8 +138,7 @@ class _TeamAttendanceTodayScreenState extends State<TeamAttendanceTodayScreen> {
       };
       final queryMatches = normalizedQuery.isEmpty ||
           row.user.fullName.toLowerCase().contains(normalizedQuery) ||
-          (row.user.position ?? '').toLowerCase().contains(normalizedQuery) ||
-          (row.user.department ?? '').toLowerCase().contains(normalizedQuery);
+          (row.user.position ?? '').toLowerCase().contains(normalizedQuery);
       return statusMatches && queryMatches;
     }).toList()..sort(_compareRows);
   }

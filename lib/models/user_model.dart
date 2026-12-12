@@ -57,7 +57,6 @@ class UserModel {
   final String fullName;
   final UserRole role;
   final String? position;
-  final String? department;
   final String? documentNumber;
   final String? phoneNumber;
   final String? gender;
@@ -77,7 +76,6 @@ class UserModel {
     required this.fullName,
     required this.role,
     this.position,
-    this.department,
     this.documentNumber,
     this.phoneNumber,
     this.gender,
@@ -113,23 +111,9 @@ class UserModel {
     return position!.trim();
   }
 
-  /// Área asignada al usuario (vacía por defecto si no ha sido configurada)
-  String get area {
-    if (department == null ||
-        department!.trim().isEmpty ||
-        department == 'Área General' ||
-        department == 'IIAP Central') {
-      return '';
-    }
-    return department!.trim();
-  }
-
   factory UserModel.fromJson(Map<String, dynamic> json) {
     final rawPos = json['position']?.toString();
-    final rawDept = json['department']?.toString();
-    // Por defecto vienen vacíos, omitiendo textos genéricos previos del backend
     final cleanPos = (rawPos == 'Personal de la Institución' || rawPos == 'Sin cargo asignado') ? null : rawPos;
-    final cleanDept = (rawDept == 'Área General' || rawDept == 'IIAP Central') ? null : rawDept;
 
     final rawFullName = json['full_name']?.toString() ?? '';
     final UserRole effectiveRole = UserRole.fromString(json['role']?.toString());
@@ -140,7 +124,6 @@ class UserModel {
       fullName: rawFullName,
       role: effectiveRole,
       position: cleanPos,
-      department: cleanDept,
       documentNumber: json['document_number']?.toString(),
       phoneNumber: json['phone_number']?.toString(),
       gender: json['gender']?.toString().toUpperCase(),
@@ -168,7 +151,6 @@ class UserModel {
       'full_name': fullName,
       'role': role.name,
       'position': position,
-      'department': department,
       'document_number': documentNumber,
       'phone_number': phoneNumber,
       'gender': gender,
@@ -190,7 +172,6 @@ class UserModel {
     String? fullName,
     UserRole? role,
     String? position,
-    String? department,
     String? documentNumber,
     String? phoneNumber,
     String? gender,
@@ -210,7 +191,6 @@ class UserModel {
       fullName: fullName ?? this.fullName,
       role: role ?? this.role,
       position: position ?? this.position,
-      department: department ?? this.department,
       documentNumber: documentNumber ?? this.documentNumber,
       phoneNumber: phoneNumber ?? this.phoneNumber,
       gender: gender ?? this.gender,

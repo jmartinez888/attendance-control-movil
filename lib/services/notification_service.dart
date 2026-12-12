@@ -29,32 +29,19 @@ class NotificationService {
   static bool _cachedHighPriorityDoze = true;
   static String _cachedTone = 'institucional';
 
+  static const Map<String, String> _toneSoundFiles = {
+    'institucional': 'sonido1',
+    'campana_suave': 'sonido2',
+    'alarma_energizada': 'sonido3',
+    'sistema': 'sonido4',
+  };
+
   static String getRawSoundResource(String tone) {
-    switch (tone) {
-      case 'campana_suave':
-        return 'sonido2';
-      case 'alarma_energizada':
-        return 'sonido3';
-      case 'sistema':
-        return 'sonido4';
-      case 'institucional':
-      default:
-        return 'sonido1';
-    }
+    return _toneSoundFiles[tone] ?? _toneSoundFiles['institucional']!;
   }
 
   static String getAssetSoundPath(String tone) {
-    switch (tone) {
-      case 'campana_suave':
-        return 'sounds/sonido2.mp3';
-      case 'alarma_energizada':
-        return 'sounds/sonido3.mp3';
-      case 'sistema':
-        return 'sounds/sonido4.mp3';
-      case 'institucional':
-      default:
-        return 'sounds/sonido1.mp3';
-    }
+    return 'sounds/${getRawSoundResource(tone)}.mp3';
   }
 
   static Future<void> previewTone(String tone) async {

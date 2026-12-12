@@ -280,7 +280,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             NavigationDestination(
               icon: const Icon(Icons.groups_outlined),
               selectedIcon: const Icon(Icons.groups_rounded),
-              label: isAdmin ? 'Personal' : 'Personal',
+              label: 'Personal',
             ),
             const NavigationDestination(
               icon: Icon(Icons.person_outline_rounded),

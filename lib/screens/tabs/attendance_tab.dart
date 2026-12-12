@@ -72,8 +72,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
 
     final user =
         StorageService.currentUserNotifier.value ?? StorageService.currentUser;
-    final canManage = user != null &&
-        (user.isAdmin || user.isSupervisor || user.canManageAttendanceQr);
+    final canManage = user?.canManageAttendanceQr == true;
     if (canManage) {
       _loadAllRecords();
       _loadMyRecords();
@@ -203,19 +202,19 @@ class _AttendanceTabState extends State<AttendanceTab> {
             ListTile(
               leading: const Icon(Icons.groups_rounded),
               title: const Text('Todo el equipo y tú'),
-              subtitle: const Text('Incluye las asistencias del Supervisor'),
+              subtitle: const Text('Incluye tus asistencias'),
               onTap: () => Navigator.pop(sheetContext, 'all'),
             ),
             ListTile(
               leading: const Icon(Icons.person_rounded),
-              title: const Text('Solo el Supervisor'),
-              subtitle: const Text('Entradas y salidas del Supervisor'),
+              title: const Text('Solo tú'),
+              subtitle: const Text('Solo asistencias tuyas'),
               onTap: () => Navigator.pop(sheetContext, 'supervisor'),
             ),
             ListTile(
               leading: const Icon(Icons.group_outlined),
               title: const Text('Solo el Equipo'),
-              subtitle: const Text('Entradas y salidas del equipo sin el Supervisor'),
+              subtitle: const Text('Solo asistencias del Equipo'),
               onTap: () => Navigator.pop(sheetContext, 'team'),
             ),
           ]),
@@ -2333,10 +2332,8 @@ class _AttendanceTabState extends State<AttendanceTab> {
           builder: (context, user, _) {
             final isAdmin = user != null && user.isAdmin;
             final isSupervisor = user != null && user.isSupervisor;
-            final canManageAttendance = user != null &&
-                (user.canManageAttendanceQr || isAdmin || isSupervisor);
-            final canEditAttendance = user != null &&
-                (user.canEditAttendance || isAdmin || isSupervisor);
+            final canManageAttendance = user?.canManageAttendanceQr == true;
+            final canEditAttendance = user?.canEditAttendance == true;
 
             if (isSupervisor && user != null) {
               if (_allRecords.isEmpty && !_isLoadingAll && !_hasFetchedAll) {
