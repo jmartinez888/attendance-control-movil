@@ -10,6 +10,7 @@ class PdfReportService {
     required List<AttendanceModel> records,
     required UserModel currentUser,
     String? dateFilter,
+    String reportScope = 'Todos los registros',
   }) async {
     final pdf = pw.Document();
 
@@ -66,7 +67,7 @@ class PdfReportService {
                     ),
                     pw.SizedBox(height: 4),
                     pw.Text(
-                      'REPORTE OFICIAL CONSOLIDADO DE ASISTENCIAS',
+                      'REPORTE DE ASISTENCIAS - $reportScope',
                       style: pw.TextStyle(
                         color: primaryGreen,
                         fontSize: 15,
@@ -244,9 +245,12 @@ class PdfReportService {
 
     // Abrir la previsualización nativa con opciones de impresión y compartir PDF
     final fileDate = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
+    final safeScope = reportScope
+        .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_|_$'), '');
     await Printing.layoutPdf(
       onLayout: (PdfPageFormat format) async => pdf.save(),
-      name: 'Reporte_Asistencias_IIAP_$fileDate.pdf',
+      name: 'Reporte_Asistencias_IIAP_${safeScope}_$fileDate.pdf',
     );
   }
 

@@ -238,7 +238,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         final List<Widget> pages;
         final List<NavigationDestination> destinations;
 
-        if (canManageStaff) {
+        if (canManageStaff && (!currentUser!.isSupervisor || isAdmin)) {
           pages = [
             DashboardTab(
               key: const ValueKey('tab_dashboard'),

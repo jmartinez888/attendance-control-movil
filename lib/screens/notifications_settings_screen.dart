@@ -30,7 +30,7 @@ class _NotificationsSettingsScreenState extends State<NotificationsSettingsScree
   String _morningEntryTime = '07:45';
   String _morningExitTime = '13:00';
   String _afternoonEntryTime = '14:00';
-  String _afternoonExitTime = '18:30';
+  String _afternoonExitTime = '19:00';
   int _leadMinutes = 15;
   String _alertToneId = 'institucional';
 
@@ -78,7 +78,7 @@ class _NotificationsSettingsScreenState extends State<NotificationsSettingsScree
           _morningEntryTime = prefs.getString('notif_morning_entry_time') ?? '07:45';
           _morningExitTime = prefs.getString('notif_morning_exit_time') ?? '13:00';
           _afternoonEntryTime = prefs.getString('notif_afternoon_entry_time') ?? '14:00';
-          _afternoonExitTime = prefs.getString('notif_afternoon_exit_time') ?? '18:30';
+          _afternoonExitTime = prefs.getString('notif_afternoon_exit_time') ?? '19:00';
           _leadMinutes = prefs.getInt('notif_events_lead_minutes') ?? 15;
           _alertToneId = prefs.getString('notif_alert_tone') ?? 'institucional';
 

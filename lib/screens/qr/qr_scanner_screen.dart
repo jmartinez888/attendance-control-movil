@@ -14,6 +14,7 @@ import '../../services/connectivity_service.dart';
 import '../../services/offline_sync_service.dart';
 import '../../services/theme_service.dart';
 import '../../models/qr_model.dart';
+import '../../models/attendance_model.dart';
 import '../../models/event_model.dart';
 import '../../widgets/app_button.dart';
 
@@ -74,6 +75,24 @@ class _QrScannerScreenState extends State<QrScannerScreen>
     if (_isProcessing) return;
     final cleanCode = rawCode.trim();
     if (cleanCode.isEmpty) return;
+
+    var attendanceQrCode = cleanCode;
+    AttendanceType? expectedAttendanceType;
+    AttendanceShift? expectedAttendanceShift;
+    if (cleanCode.startsWith('IIAP-ATTENDANCE://')) {
+      try {
+        final attendanceUri = Uri.parse(cleanCode);
+        attendanceQrCode = attendanceUri.queryParameters['token'] ?? '';
+        expectedAttendanceType = AttendanceType.fromString(
+          attendanceUri.queryParameters['type'],
+        );
+        final shiftValue = attendanceUri.queryParameters['shift'];
+        expectedAttendanceShift = shiftValue == null
+            ? null
+            : AttendanceShift.fromString(shiftValue);
+        if (attendanceQrCode.isEmpty) attendanceQrCode = cleanCode;
+      } catch (_) {}
+    }
 
     _isProcessing = true;
     try {
@@ -417,27 +436,33 @@ class _QrScannerScreenState extends State<QrScannerScreen>
 
         if (!ConnectivityService.isOnline) {
           result = await OfflineSyncService.saveOfflineAttendance(
-            qrCode: cleanCode,
+            qrCode: attendanceQrCode,
             latitude: lat,
             longitude: lng,
             deviceId: deviceId,
+            type: expectedAttendanceType,
+            shift: expectedAttendanceShift,
           );
           isOffline = true;
         } else {
           try {
             result = await AttendanceService.scanAttendanceQr(
-              qrCode: cleanCode,
+              qrCode: attendanceQrCode,
               latitude: lat,
               longitude: lng,
               deviceId: deviceId,
+              type: expectedAttendanceType,
+              shift: expectedAttendanceShift,
             );
           } catch (netErr) {
             if (OfflineSyncService.isNetworkError(netErr)) {
               result = await OfflineSyncService.saveOfflineAttendance(
-                qrCode: cleanCode,
+                qrCode: attendanceQrCode,
                 latitude: lat,
                 longitude: lng,
                 deviceId: deviceId,
+                type: expectedAttendanceType,
+                shift: expectedAttendanceShift,
               );
               isOffline = true;
             } else {

@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../utils/responsive.dart';
@@ -24,6 +27,8 @@ class _AttendanceTabState extends State<AttendanceTab> {
   List<AttendanceModel> _allRecords = [];
   bool _isLoadingMy = true;
   bool _isLoadingAll = false;
+  bool _hasFetchedAll = false;
+  bool _allRecordsServerConfirmed = false;
   bool _hasFetchedMy = false;
   bool _isGeneratingPdf = false;
 
@@ -33,6 +38,10 @@ class _AttendanceTabState extends State<AttendanceTab> {
   // Filtros visuales del diseño (Todos / Mañana / Tarde) y mes seleccionado
   String _selectedShiftFilter = 'Todos';
   DateTime _selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  String _selectedSupervisorScope = 'Todo';
+  int _selectedHistoryYear = DateTime.now().year;
+  int? _selectedHistoryMonth;
+  Timer? _allRecordsRefreshTimer;
 
   Color _cardBg(BuildContext context) {
     final hasWallpaper = WallpaperService.currentWallpaper.hasWallpaper;
@@ -68,6 +77,11 @@ class _AttendanceTabState extends State<AttendanceTab> {
     if (canManage) {
       _loadAllRecords();
       _loadMyRecords();
+      if (user?.isSupervisor == true) {
+        _allRecordsRefreshTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+          if (mounted && !_isLoadingAll) _loadAllRecords();
+        });
+      }
     } else {
       _loadMyRecords();
     }
@@ -76,6 +90,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
   @override
   void dispose() {
     _searchController.dispose();
+    _allRecordsRefreshTimer?.cancel();
     super.dispose();
   }
 
@@ -103,21 +118,28 @@ class _AttendanceTabState extends State<AttendanceTab> {
   }
 
   Future<void> _loadAllRecords() async {
-    if (_allRecords.isEmpty) {
-      setState(() => _isLoadingAll = true);
+    if (mounted) {
+      setState(() {
+        _isLoadingAll = true;
+        _allRecordsServerConfirmed = false;
+      });
     }
     try {
-      final records = await AttendanceService.getAllRecords();
+      final records = await AttendanceService.refreshAllRecordsFromServer();
       if (mounted) {
         setState(() {
           _allRecords = records;
           _isLoadingAll = false;
+          _hasFetchedAll = true;
+          _allRecordsServerConfirmed = true;
         });
       }
     } catch (_) {
       if (mounted) {
         setState(() {
           _isLoadingAll = false;
+          _hasFetchedAll = true;
+          _allRecordsServerConfirmed = false;
         });
       }
     }
@@ -163,6 +185,77 @@ class _AttendanceTabState extends State<AttendanceTab> {
       if (mounted) {
         setState(() => _isGeneratingPdf = false);
       }
+    }
+  }
+
+  Future<void> _exportSupervisorPdfReport(UserModel user) async {
+    final scope = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: ThemeService.cardBg(context),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Padding(
+              padding: EdgeInsets.only(left: 4, bottom: 8),
+              child: Text('Generar reporte PDF', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.groups_rounded),
+              title: const Text('Todo el equipo y tú'),
+              subtitle: const Text('Incluye las asistencias del Supervisor'),
+              onTap: () => Navigator.pop(sheetContext, 'all'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.person_rounded),
+              title: const Text('Solo el Supervisor'),
+              subtitle: const Text('Entradas y salidas del Supervisor'),
+              onTap: () => Navigator.pop(sheetContext, 'supervisor'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.group_outlined),
+              title: const Text('Solo el Equipo'),
+              subtitle: const Text('Entradas y salidas del equipo sin el Supervisor'),
+              onTap: () => Navigator.pop(sheetContext, 'team'),
+            ),
+          ]),
+        ),
+      ),
+    );
+    if (scope == null || !mounted) return;
+
+    final records = switch (scope) {
+      'supervisor' => _allRecords.where((record) => record.userId == user.id).toList(),
+      'team' => _allRecords.where((record) => record.userId != user.id).toList(),
+      _ => List<AttendanceModel>.of(_allRecords),
+    };
+    if (records.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No hay asistencias para el alcance seleccionado.')),
+      );
+      return;
+    }
+
+    final scopeLabel = switch (scope) {
+      'supervisor' => 'Solo Supervisor',
+      'team' => 'Solo equipo',
+      _ => 'Equipo completo',
+    };
+    setState(() => _isGeneratingPdf = true);
+    try {
+      await PdfReportService.generateAndPreviewReport(
+        records: records,
+        currentUser: user,
+        reportScope: scopeLabel,
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error al generar PDF: $error'), backgroundColor: Colors.red),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isGeneratingPdf = false);
     }
   }
 
@@ -1643,6 +1736,197 @@ class _AttendanceTabState extends State<AttendanceTab> {
     return '$h:$m';
   }
 
+  Widget _buildSupervisorHistory(UserModel user) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ink = isDark ? Colors.white : const Color(0xFF102027);
+    final muted = isDark ? const Color(0xFFB7C4C8) : const Color(0xFF334155);
+    final teal = const Color(0xFF005653);
+    final journeys = ShiftJourneyRecord.groupFromRecords(_allRecords);
+    final mine = journeys.where((j) => j.userId == user.id).toList();
+    final scoped = switch (_selectedSupervisorScope) {
+      'Mías' => mine,
+      'Equipo' => journeys.where((j) => j.userId != user.id).toList(),
+      _ => journeys,
+    };
+    final currentYear = DateTime.now().year;
+    const firstHistoryYear = 2026;
+    final years = <int>{
+      for (var year = firstHistoryYear; year <= currentYear; year++) year,
+    };
+    if (years.isEmpty) years.add(currentYear);
+    final sortedYears = years.toList()..sort((a, b) => b.compareTo(a));
+    if (!years.contains(_selectedHistoryYear)) _selectedHistoryYear = currentYear;
+    final yearJourneys = scoped.where((j) => _parseWorkDate(j)?.year == _selectedHistoryYear).toList();
+    final sortedMonths = List<int>.generate(12, (index) => 12 - index);
+    final filtered = yearJourneys.where((j) {
+      final date = _parseWorkDate(j);
+      if (date == null) return false;
+      if (_selectedHistoryMonth != null && date.month != _selectedHistoryMonth) return false;
+      final query = _searchQuery.trim().toLowerCase();
+      if (query.isEmpty) return true;
+      return (j.userName ?? '').toLowerCase().contains(query) ||
+          (j.userDocument ?? '').toLowerCase().contains(query) ||
+          (j.userEmail ?? '').toLowerCase().contains(query) ||
+          j.workDate.toLowerCase().contains(query);
+    }).toList();
+    final monthGroups = <int, List<ShiftJourneyRecord>>{};
+    for (final journey in filtered) {
+      final month = _parseWorkDate(journey)?.month;
+      if (month != null) monthGroups.putIfAbsent(month, () => []).add(journey);
+    }
+    final sortedGroupMonths = monthGroups.keys.toList()..sort((a, b) => b.compareTo(a));
+
+    return Scaffold(
+      backgroundColor: WallpaperService.currentWallpaper.hasWallpaper
+          ? Colors.transparent
+          : ThemeService.scaffoldBg(context),
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          onRefresh: _loadAllRecords,
+          color: teal,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            children: [
+              Row(children: [
+                IconButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: Icon(Icons.arrow_back_rounded, color: ink),
+                  style: IconButton.styleFrom(backgroundColor: _innerBoxBg(context), fixedSize: const Size(40, 40)),
+                ),
+                const SizedBox(width: 8),
+                Expanded(child: Text('Historial de\nasistencias', style: TextStyle(color: ink, fontSize: 18, height: 1.1, fontWeight: FontWeight.w700))),
+                IconButton(
+                  tooltip: 'Generar PDF de asistencias',
+                  onPressed: _isGeneratingPdf ? null : () => _exportSupervisorPdfReport(user),
+                  icon: _isGeneratingPdf
+                      ? const SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.picture_as_pdf_rounded),
+                  color: teal,
+                ),
+              ]),
+              const SizedBox(height: 22),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: _innerBoxBg(context), border: Border.all(color: _cardBorder(context)), borderRadius: BorderRadius.circular(19)),
+                child: Row(children: [
+                  Container(width: 38, height: 38, decoration: BoxDecoration(color: _cardBg(context), shape: BoxShape.circle), child: Icon(Icons.inventory_2_outlined, size: 19, color: teal)),
+                  const SizedBox(width: 12),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Archivo histórico activo', style: TextStyle(color: ink, fontSize: 13, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 5),
+                    Text('Tus asistencias y las de todo el equipo se conservan de forma permanente.', style: TextStyle(color: muted, fontSize: 11, height: 1.3)),
+                  ])),
+                  const SizedBox(width: 8),
+                  Text(
+                    _allRecordsServerConfirmed
+                        ? '${_allRecords.length} reg.'
+                        : (_isLoadingAll ? '...' : 'Sin conexión'),
+                    style: TextStyle(color: teal, fontSize: 11, fontWeight: FontWeight.w700),
+                  ),
+                ]),
+              ),
+              const SizedBox(height: 18),
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(color: _innerBoxBg(context), border: Border.all(color: _cardBorder(context)), borderRadius: BorderRadius.circular(24)),
+                child: Row(children: ['Todo', 'Mías', 'Equipo'].map((tab) {
+                  final selected = _selectedSupervisorScope == tab;
+                  return Expanded(child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => setState(() { _selectedSupervisorScope = tab; _selectedHistoryMonth = null; }),
+                    child: AnimatedContainer(duration: const Duration(milliseconds: 150), padding: const EdgeInsets.symmetric(vertical: 10), decoration: BoxDecoration(color: selected ? teal : Colors.transparent, borderRadius: BorderRadius.circular(20)), child: Text(tab, textAlign: TextAlign.center, style: TextStyle(color: selected ? Colors.white : ink, fontSize: 12, fontWeight: FontWeight.w600))),
+                  ));
+                }).toList()),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _searchController,
+                onChanged: (value) => setState(() => _searchQuery = value),
+                style: TextStyle(color: ink, fontSize: 12),
+                decoration: InputDecoration(
+                  hintText: 'Buscar por colaborador o fecha...',
+                  hintStyle: TextStyle(color: muted.withValues(alpha: .75), fontSize: 12),
+                  prefixIcon: Icon(Icons.search_rounded, size: 18, color: muted),
+                  isDense: true,
+                  filled: true,
+                  fillColor: _cardBg(context),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide(color: _cardBorder(context))),
+                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide(color: teal, width: 1.3)),
+                  suffixIcon: _searchQuery.isEmpty ? null : IconButton(icon: const Icon(Icons.close_rounded, size: 16), onPressed: () { _searchController.clear(); setState(() => _searchQuery = ''); }),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                ...sortedYears.map((year) => _historyFilterChip('Todo $year', _selectedHistoryYear == year && _selectedHistoryMonth == null, () => setState(() { _selectedHistoryYear = year; _selectedHistoryMonth = null; }), teal, ink)),
+                ...sortedMonths.map((month) => _historyFilterChip(_monthNames[month - 1], _selectedHistoryMonth == month, () => setState(() { _selectedHistoryMonth = month; }), teal, ink)),
+              ]),
+              const SizedBox(height: 18),
+              if (_isLoadingAll && _allRecords.isEmpty)
+                const Padding(padding: EdgeInsets.all(36), child: Center(child: CircularProgressIndicator()))
+              else if (filtered.isEmpty)
+                Container(padding: const EdgeInsets.all(24), decoration: BoxDecoration(color: _cardBg(context), border: Border.all(color: _cardBorder(context)), borderRadius: BorderRadius.circular(18)), child: Text('No hay asistencias para mostrar con estos filtros.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 13)))
+              else
+                ...sortedGroupMonths.expand((month) => [
+                  Padding(padding: const EdgeInsets.only(bottom: 8, top: 2), child: Row(children: [Expanded(child: Text('${_monthNames[month - 1]} $_selectedHistoryYear', style: TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w700))), Text(month == DateTime.now().month && _selectedHistoryYear == DateTime.now().year ? 'Recientes' : 'Histórico', style: TextStyle(color: muted, fontSize: 10))])),
+                  ...monthGroups[month]!.map((journey) => _buildSupervisorHistoryCard(journey, user)),
+                  const SizedBox(height: 10),
+                ]),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _historyFilterChip(String label, bool selected, VoidCallback onTap, Color teal, Color ink) => InkWell(
+    borderRadius: BorderRadius.circular(20),
+    onTap: onTap,
+    child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9), decoration: BoxDecoration(color: selected ? teal : _innerBoxBg(context), borderRadius: BorderRadius.circular(20), border: Border.all(color: selected ? teal : _cardBorder(context))), child: Text(label, style: TextStyle(color: selected ? Colors.white : ink, fontSize: 10.5, fontWeight: FontWeight.w500))),
+  );
+
+  Widget _buildSupervisorHistoryCard(ShiftJourneyRecord journey, UserModel currentUser) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ink = isDark ? Colors.white : const Color(0xFF102027);
+    final muted = isDark ? const Color(0xFFB7C4C8) : const Color(0xFF334155);
+    final isMe = journey.userId == currentUser.id;
+    final name = isMe ? '${journey.userName ?? currentUser.fullName} (Tú)' : (journey.userName ?? 'Colaborador');
+    final initials = name.trim().split(RegExp(r'\s+')).where((part) => part.isNotEmpty).take(2).map((part) => part[0].toUpperCase()).join();
+    final late = (journey.checkIn ?? journey.checkOut)?.status == AttendanceStatus.LATE;
+    final statusLabel = journey.checkIn == null ? 'Pendiente' : (late ? 'Tardanza' : 'A tiempo');
+    final statusColor = journey.checkIn == null ? const Color(0xFFFDE68A) : (late ? const Color(0xFFFFD1C8) : const Color(0xFFC9F2DF));
+    final inTime = _format24Hour(journey.checkIn?.timestamp);
+    final outTime = _format24Hour(journey.checkOut?.timestamp);
+    final duration = journey.checkIn != null && journey.checkOut != null
+        ? journey.checkOut!.timestamp.difference(journey.checkIn!.timestamp)
+        : null;
+    final durationLabel = duration == null ? 'Pendiente' : '${duration.inHours}h ${(duration.inMinutes % 60).toString().padLeft(2, '0')}m';
+    final date = _parseWorkDate(journey);
+    final dateLabel = date == null ? journey.workDate : '${date.day} ${_shortMonths[date.month - 1]} ${date.year}';
+    final subtitle = '${journey.shift == AttendanceShift.MORNING ? 'Turno Mañana' : 'Turno Tarde'} · $dateLabel';
+    final border = _cardBorder(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
+      decoration: BoxDecoration(color: _cardBg(context), borderRadius: BorderRadius.circular(18), border: Border.all(color: isMe ? const Color(0xFF00635F) : border, width: isMe ? 1.1 : 1)),
+      child: Column(children: [
+        Row(children: [
+          Container(width: 36, height: 36, alignment: Alignment.center, decoration: BoxDecoration(color: isMe ? const Color(0xFF005653) : _innerBoxBg(context), shape: BoxShape.circle), child: Text(initials.isEmpty ? '?' : initials, style: TextStyle(color: isMe ? Colors.white : muted, fontSize: 10, fontWeight: FontWeight.w700))),
+          const SizedBox(width: 9),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: 12, fontWeight: FontWeight.w700)), const SizedBox(height: 2), Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 10))])),
+          const SizedBox(width: 6),
+          Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5), decoration: BoxDecoration(color: statusColor, borderRadius: BorderRadius.circular(16)), child: Text(statusLabel, style: TextStyle(color: late ? const Color(0xFF9A3412) : const Color(0xFF075E46), fontSize: 9, fontWeight: FontWeight.w600))),
+        ]),
+        const SizedBox(height: 9),
+        Divider(height: 1, color: border),
+        const SizedBox(height: 7),
+        Row(children: [Expanded(child: Text('Entrada  $inTime', style: TextStyle(color: ink, fontSize: 10.5, fontFeatures: const [FontFeature.tabularFigures()]))), Expanded(child: Text('Salida  $outTime', textAlign: TextAlign.center, style: TextStyle(color: ink, fontSize: 10.5, fontFeatures: const [FontFeature.tabularFigures()]))), Text(durationLabel, style: TextStyle(color: muted, fontSize: 10, fontFeatures: const [FontFeature.tabularFigures()]))]),
+      ]),
+    );
+  }
+
   void _showMonthPickerDialog(List<ShiftJourneyRecord> journeys) {
     // Obtener meses disponibles desde los registros + mes actual
     final monthsSet = <DateTime>{
@@ -2054,8 +2338,17 @@ class _AttendanceTabState extends State<AttendanceTab> {
             final canEditAttendance = user != null &&
                 (user.canEditAttendance || isAdmin || isSupervisor);
 
+            if (isSupervisor && user != null) {
+              if (_allRecords.isEmpty && !_isLoadingAll && !_hasFetchedAll) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _loadAllRecords();
+                });
+              }
+              return _buildSupervisorHistory(user);
+            }
+
             if (canManageAttendance) {
-              if (_allRecords.isEmpty && !_isLoadingAll) {
+              if (_allRecords.isEmpty && !_isLoadingAll && !_hasFetchedAll) {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (mounted) {
                     _loadAllRecords();

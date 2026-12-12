@@ -370,7 +370,9 @@ class _EventsListScreenState extends State<EventsListScreen>
           valueListenable: StorageService.currentUserNotifier,
           builder: (context, notifierUser, _) {
             final currentUser = notifierUser ?? StorageService.currentUser;
-            final canCreate = currentUser?.canManageAttendanceQr == true;
+            final canCreate = currentUser != null &&
+                !currentUser.isSupervisor &&
+                currentUser.canManageEvents;
 
             return Scaffold(
               backgroundColor: hasWallpaper

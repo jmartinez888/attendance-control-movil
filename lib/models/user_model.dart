@@ -60,6 +60,7 @@ class UserModel {
   final String? department;
   final String? documentNumber;
   final String? phoneNumber;
+  final String? gender;
   final String? photoUrl;
   final bool isVerified;
   final bool isActive;
@@ -79,6 +80,7 @@ class UserModel {
     this.department,
     this.documentNumber,
     this.phoneNumber,
+    this.gender,
     this.photoUrl,
     this.isVerified = true,
     this.isActive = true,
@@ -99,7 +101,7 @@ class UserModel {
       isAdmin || isSupervisor || role == UserRole.ADMIN_EVENTO || role == UserRole.GESTOR_EVENTO;
   bool get canEditAttendance => isAdmin || isSupervisor || role == UserRole.ADMIN_EVENTO;
   bool get canManageEvents =>
-      isAdmin || isSupervisor || role == UserRole.ADMIN_EVENTO || role == UserRole.GESTOR_EVENTO;
+      isAdmin || role == UserRole.ADMIN_EVENTO || role == UserRole.GESTOR_EVENTO;
   /// Oficina asignada al usuario (vacía por defecto si no ha sido configurada)
   String get office {
     if (position == null ||
@@ -141,6 +143,7 @@ class UserModel {
       department: cleanDept,
       documentNumber: json['document_number']?.toString(),
       phoneNumber: json['phone_number']?.toString(),
+      gender: json['gender']?.toString().toUpperCase(),
       photoUrl: json['photo_url']?.toString() ??
           json['photoUrl']?.toString() ??
           json['photo']?.toString() ??
@@ -168,6 +171,7 @@ class UserModel {
       'department': department,
       'document_number': documentNumber,
       'phone_number': phoneNumber,
+      'gender': gender,
       'photo_url': photoUrl,
       'is_verified': isVerified,
       'is_active': isActive,
@@ -189,6 +193,7 @@ class UserModel {
     String? department,
     String? documentNumber,
     String? phoneNumber,
+    String? gender,
     String? photoUrl,
     bool? isVerified,
     bool? isActive,
@@ -208,6 +213,7 @@ class UserModel {
       department: department ?? this.department,
       documentNumber: documentNumber ?? this.documentNumber,
       phoneNumber: phoneNumber ?? this.phoneNumber,
+      gender: gender ?? this.gender,
       photoUrl: photoUrl ?? this.photoUrl,
       isVerified: isVerified ?? this.isVerified,
       isActive: isActive ?? this.isActive,

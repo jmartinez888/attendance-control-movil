@@ -100,6 +100,7 @@ class _ProfileTabState extends State<ProfileTab> {
     String? department,
     String? documentNumber,
     String? phoneNumber,
+    String? gender,
     required String fieldName,
   }) async {
     try {
@@ -108,6 +109,7 @@ class _ProfileTabState extends State<ProfileTab> {
         department: department ?? user.department,
         documentNumber: documentNumber ?? user.documentNumber,
         phoneNumber: phoneNumber ?? user.phoneNumber,
+        gender: gender ?? user.gender,
       );
 
       // 1. Guardar y refrescar de inmediato en el almacenamiento y sesión local
@@ -120,6 +122,7 @@ class _ProfileTabState extends State<ProfileTab> {
           if (department != null) 'department': department,
           if (documentNumber != null) 'document_number': documentNumber,
           if (phoneNumber != null) 'phone_number': phoneNumber,
+          if (gender != null) 'gender': gender,
         };
         final updatedFromApi = await UsersService.updateProfile(profileData);
         await StorageService.updateCurrentUser(updatedFromApi);
@@ -2492,6 +2495,41 @@ class _ProfileTabState extends State<ProfileTab> {
     );
   }
 
+  Future<void> _showEditGenderDialog(UserModel user) async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final background = isDark ? const Color(0xFF0F172A) : Colors.white;
+    final border = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final text = isDark ? Colors.white : const Color(0xFF0F172A);
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => SafeArea(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+            border: Border.all(color: border),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Selecciona tu género', style: TextStyle(color: text, fontSize: 17, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            for (final choice in const [('FEMENINO', 'Femenino'), ('MASCULINO', 'Masculino')])
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(choice.$2, style: TextStyle(color: text)),
+                trailing: user.gender == choice.$1 ? const Icon(Icons.check_circle, color: Color(0xFF0E7775)) : null,
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  await _updateProfileField(user: user, gender: choice.$1, fieldName: 'género');
+                },
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
   Widget _buildSheetOptionTile({
     required IconData icon,
     required Color color,
@@ -4275,6 +4313,18 @@ class _ProfileTabState extends State<ProfileTab> {
           'Oficina',
           '$_selectedOfficeLocation · $_selectedOfficeModality',
           () => _showEditAreaDialog(user),
+          primary,
+          muted),
+      _profileInformationRow(
+          context,
+          Icons.wc_rounded,
+          'Género',
+          user.gender == 'FEMENINO'
+              ? 'Femenino'
+              : user.gender == 'MASCULINO'
+                  ? 'Masculino'
+                  : 'Seleccionar género',
+          () => _showEditGenderDialog(user),
           primary,
           muted),
     ];

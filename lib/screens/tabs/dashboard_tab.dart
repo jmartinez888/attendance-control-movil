@@ -51,6 +51,7 @@ class DashboardTab extends StatefulWidget {
 class _DashboardTabState extends State<DashboardTab> {
   List<AttendanceModel> _todayRecords = [];
   Timer? _realtimeTimer;
+  Timer? _clockTimer;
   bool _isRealtimeSyncing = false;
 
   @override
@@ -58,11 +59,15 @@ class _DashboardTabState extends State<DashboardTab> {
     super.initState();
     _loadInitialData();
     _startRealtimeSync();
+    _clockTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
     _realtimeTimer?.cancel();
+    _clockTimer?.cancel();
     super.dispose();
   }
 
@@ -700,9 +705,10 @@ class _DashboardTabState extends State<DashboardTab> {
     return '$hourStr:$minStr $period';
   }
 
-  bool get _isAfternoonShift {
-    return DateTime.now().hour >= 13;
-  }
+  bool get _isAfternoonShift => DateTime.now().hour >= 13;
+
+  String get _currentShiftTimeRange =>
+      _isAfternoonShift ? '2:00 pm - 7:00 pm' : '8:00 am - 1:00 pm';
 
   String _getCurrentShiftLabel() {
     return _isAfternoonShift ? 'Turno Tarde' : 'Turno Mañana';
@@ -754,6 +760,7 @@ class _DashboardTabState extends State<DashboardTab> {
             AttendanceModel? exit;
 
             for (final r in _todayRecords) {
+              if (r.userId.toString() != user.id.toString()) continue;
               if (r.type == AttendanceType.CHECK_IN) {
                 if (entry == null || r.timestamp.isBefore(entry.timestamp)) {
                   entry = r;
@@ -810,7 +817,7 @@ class _DashboardTabState extends State<DashboardTab> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              _buildOfflineSyncBanner(context),
+                              if (!isSupervisor) _buildOfflineSyncBanner(context),
                               dashboardContent,
                             ],
                           );
@@ -1005,11 +1012,7 @@ class _DashboardTabState extends State<DashboardTab> {
     final nameParts = user.fullName.trim().split(RegExp(r'\s+'));
     final firstName = nameParts.isNotEmpty ? nameParts.first : 'Jordan';
 
-    final uoTitle = user.area.isNotEmpty
-        ? user.area
-        : (user.department?.isNotEmpty == true
-            ? user.department!
-            : 'Dir. General • TI & Innovación Digital');
+    const uoTitle = 'IIAP, Sede Central, Iquitos';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1581,179 +1584,162 @@ class _DashboardTabState extends State<DashboardTab> {
     UserModel user,
     List<EventModel> events,
   ) {
+    final schedule = ScheduleService.getSchedule(user.id, user: user);
+    final today = DateTime.now();
+    const weekdays = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+    const months = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    final dateLabel = '${weekdays[today.weekday - 1][0].toUpperCase()}${weekdays[today.weekday - 1].substring(1)}, ${today.day} de ${months[today.month - 1]}';
+    AttendanceModel? entry;
+    AttendanceModel? exit;
+    for (final record in _todayRecords) {
+      if (record.userId.toString() != user.id.toString()) continue;
+      if (record.type == AttendanceType.CHECK_IN &&
+          (entry == null || record.timestamp.isBefore(entry.timestamp))) {
+        entry = record;
+      } else if (record.type == AttendanceType.CHECK_OUT &&
+          (exit == null || record.timestamp.isAfter(exit.timestamp))) {
+        exit = record;
+      }
+    }
+    final surface = _cardBg(context);
+    final border = _cardBorder(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = dark ? Colors.white : const Color(0xFF111827);
+    final muted = dark ? const Color(0xFFD1D9E0) : const Color(0xFF334155);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildSupervisorHeader(context, user),
-        const SizedBox(height: 18),
-        _buildSupervisorWelcomeCard(context, user),
+        const SizedBox(height: 14),
+        _buildSupervisorConnectionCard(context),
         const SizedBox(height: 20),
-        const SizedBox(height: 22),
+        _buildSupervisorWelcomeCard(
+          context, user, dateLabel, _currentShiftTimeRange, ink, muted, surface, border,
+        ),
+        const SizedBox(height: 20),
         _buildSupervisorAttendanceActions(context, user),
-        const SizedBox(height: 28),
+        const SizedBox(height: 18),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 9),
+          child: Row(children: [
+            Text('Registros de hoy', style: TextStyle(color: ink, fontSize: 15, fontWeight: FontWeight.w700)),
+            const Spacer(),
+            Text(entry == null && exit == null ? 'Sin registros aún' : 'Tu asistencia', style: TextStyle(color: muted, fontSize: 12)),
+          ]),
+        ),
+        Row(children: [
+          Expanded(child: _buildCompactAttendanceRecord('Entrada', _formatRecordTime(entry), Icons.login_rounded, border, muted, surface)),
+          const SizedBox(width: 14),
+          Expanded(child: _buildCompactAttendanceRecord('Salida', _formatRecordTime(exit), Icons.logout_rounded, border, muted, surface)),
+        ]),
+        const SizedBox(height: 24),
       ],
     );
   }
 
   Widget _buildSupervisorHeader(BuildContext context, UserModel user) {
-    return Row(
-      children: [
-        const Spacer(),
-        ValueListenableBuilder<bool>(
-          valueListenable: ConnectivityService.isOnlineNotifier,
-          builder: (context, isOnline, _) {
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
-              decoration: BoxDecoration(
-                color: isOnline ? const Color(0xFF0D2821) : const Color(0xFF2E1515),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: isOnline ? const Color(0xFF165942) : const Color(0xFF5A2020),
-                  width: 1,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      color: isOnline ? const Color(0xFF10B981) : const Color(0xFFEF4444),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    isOnline ? 'En línea' : 'Offline',
-                    style: TextStyle(
-                      color: isOnline ? const Color(0xFF10B981) : const Color(0xFFEF4444),
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
+    final role = user.office.isNotEmpty ? user.office : 'Supervisor de Turno';
+    return Row(children: [
+      InkWell(
+        onTap: () => _openPhotoViewer(user),
+        borderRadius: BorderRadius.circular(30),
+        child: Container(
+          width: 44, height: 44,
+          decoration: const BoxDecoration(color: Color(0xFF0E6868), shape: BoxShape.circle),
+          child: ClipOval(child: user.photoUrl?.isNotEmpty == true
+              ? AppCachedAvatar(imageUrl: user.photoUrl, name: user.fullName, size: 44, borderRadius: BorderRadius.circular(22))
+              : Center(child: Text(_getInitials(user.fullName), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)))),
         ),
-        const SizedBox(width: 8),
-        _buildCircularMuteBell(context),
-      ],
+      ),
+      const SizedBox(width: 10),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(user.fullName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF111827), fontSize: 15, fontWeight: FontWeight.w700)),
+        Text(role, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFFB7C3C8) : const Color(0xFF334155), fontSize: 12)),
+      ])),
+      ValueListenableBuilder<bool>(
+        valueListenable: ConnectivityService.isOnlineNotifier,
+        builder: (context, isOnline, _) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(color: isOnline ? const Color(0xFFD1F4E3) : const Color(0xFFFEE2E2), borderRadius: BorderRadius.circular(18)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.circle, size: 8, color: isOnline ? const Color(0xFF087443) : const Color(0xFFB91C1C)),
+            const SizedBox(width: 5),
+            Text(isOnline ? 'En línea' : 'Sin conexión', style: TextStyle(fontSize: 11, color: isOnline ? const Color(0xFF075B37) : const Color(0xFF991B1B), fontWeight: FontWeight.w600)),
+          ]),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _buildSupervisorConnectionCard(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final now = DateTime.now();
+    final time = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    return ValueListenableBuilder<bool>(
+      valueListenable: ConnectivityService.isOnlineNotifier,
+      builder: (context, online, _) => ValueListenableBuilder<int>(
+        valueListenable: OfflineSyncService.pendingCountNotifier,
+        builder: (context, pending, _) => ValueListenableBuilder<bool>(
+          valueListenable: OfflineSyncService.isSyncingNotifier,
+          builder: (context, syncing, _) => Container(
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+            decoration: BoxDecoration(color: dark ? const Color(0xFF182326) : const Color(0xFFF1F4F3), borderRadius: BorderRadius.circular(18)),
+            child: Row(children: [
+              Icon(Icons.cloud_done_outlined, size: 18, color: online ? const Color(0xFF087F73) : const Color(0xFFC2413A)),
+              const SizedBox(width: 9),
+              Expanded(child: Text(
+                !online
+                    ? 'Sin conexión ·\nSincronización pendiente'
+                    : syncing
+                        ? 'Conectado al servidor ·\nSincronizando registros'
+                        : pending > 0
+                            ? 'Conectado al servidor ·\n$pending registro${pending == 1 ? '' : 's'} pendiente${pending == 1 ? '' : 's'}'
+                            : 'Conectado al servidor ·\nSincronización activa',
+                style: TextStyle(color: dark ? const Color(0xFFD6E0E1) : const Color(0xFF334155), fontSize: 12, height: 1.2),
+              )),
+              const SizedBox(width: 8),
+              Text(time, style: TextStyle(color: dark ? Colors.white : const Color(0xFF0F172A), fontSize: 12, fontFeatures: const [FontFeature.tabularFigures()])),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _buildSupervisorWelcomeCard(BuildContext context, UserModel user) {
-    final nameParts = user.fullName.trim().split(RegExp(r'\s+'));
-    final firstName = nameParts.isNotEmpty ? nameParts.first : 'Supervisor';
-    final themeAccent = ThemeService.primaryColor(context);
-
-    return _buildPremiumCard(
-      context: context,
-      borderRadius: 22,
-      padding: const EdgeInsets.all(16),
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: 0.3),
-          blurRadius: 14,
-          offset: const Offset(0, 5),
-        ),
-      ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              InkWell(
-                onTap: () => _openPhotoViewer(user),
-                borderRadius: BorderRadius.circular(16),
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Positioned(
-                      left: -10,
-                      top: -10,
-                      child: Container(
-                        width: 74,
-                        height: 74,
-                        decoration: BoxDecoration(
-                          gradient: RadialGradient(
-                            colors: [
-                              themeAccent.withValues(alpha: 0.09),
-                              themeAccent.withValues(alpha: 0),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    Container(
-                      width: 54,
-                      height: 54,
-                      decoration: BoxDecoration(
-                        color: ThemeService.cardBg(context),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: ThemeService.cardBorder(context), width: 1.2),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(15),
-                        child: (user.photoUrl != null && user.photoUrl!.isNotEmpty)
-                            ? AppCachedAvatar(
-                                imageUrl: user.photoUrl,
-                                name: user.fullName,
-                                size: 54,
-                                borderRadius: BorderRadius.circular(15),
-                              )
-                            : Center(
-                                child: Icon(
-                                  Icons.av_timer_rounded,
-                                  color: themeAccent,
-                                  size: 28,
-                                ),
-                              ),
-                      ),
-                    ),
-                    Positioned(
-                      bottom: -2,
-                      right: -2,
-                      child: Container(
-                        width: 9,
-                        height: 9,
-                        decoration: BoxDecoration(
-                          color: themeAccent,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: _cardBg(context), width: 1.8),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Hola, $firstName',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.2,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    _buildSupervisorRoleBadge(context, user),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+  Widget _buildSupervisorWelcomeCard(BuildContext context, UserModel user, String dateLabel, String schedule, Color ink, Color muted, Color surface, Color border) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    const location = 'IIAP, Sede Central, Iquitos';
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(color: surface, border: Border.all(color: border), borderRadius: BorderRadius.circular(22)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(dateLabel, style: TextStyle(color: muted, fontSize: 12)),
+            const SizedBox(height: 6),
+            Text(
+              switch (user.gender?.toUpperCase()) {
+                'FEMENINO' => '¡Hola, Supervisora!',
+                'MASCULINO' => '¡Hola, Supervisor!',
+                _ => '¡Hola!',
+              },
+              style: TextStyle(color: ink, fontSize: 24, height: 1.12, fontWeight: FontWeight.w800),
+            ),
+          ])),
+          Container(width: 40, height: 40, decoration: BoxDecoration(color: dark ? const Color(0xFF263639) : const Color(0xFFE4ECEB), shape: BoxShape.circle), child: Icon(Icons.waving_hand_rounded, color: const Color(0xFF0E7775), size: 23)),
+        ]),
+        const SizedBox(height: 12),
+        Text('Qué gusto verte hoy. Estás a cargo del registro de asistencia laboral; no olvides marcar también la tuya.', style: TextStyle(color: muted, fontSize: 14, height: 1.45)),
+        const SizedBox(height: 14),
+        Divider(height: 1, color: border),
+        const SizedBox(height: 11),
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [Icon(Icons.apartment_rounded, size: 16, color: muted), const SizedBox(width: 6), Text(location, style: TextStyle(color: muted, fontSize: 12))]),
+          const SizedBox(height: 8),
+          Row(children: [Expanded(child: Text(_getCurrentShiftLabel(), style: TextStyle(color: muted, fontSize: 12))), Text(schedule, style: TextStyle(color: ink, fontSize: 11, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()]))]),
+        ]),
+      ]),
     );
   }
 
@@ -1986,35 +1972,43 @@ class _DashboardTabState extends State<DashboardTab> {
   }
 
   Widget _buildSupervisorAttendanceActions(BuildContext context, UserModel user) {
+    const teal = Color(0xFF0E6868);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'Control de Asistencia',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: 0.2),
-        ),
-        _buildStyledActionCard(
-          context: context,
-          icon: Icons.grid_view_rounded,
-          accentColor: const Color(0xFF10B981),
-          title: 'Generar QR de Turno',
-          subtitle: 'Proyecta el QR oficial del evento.',
-          height: 140,
-          watermarkIcon: Icons.qr_code_2_rounded,
-          onTap: () => _handleGenerarQr(context, user),
-        ),
-        _buildStyledActionCard(
-          context: context,
-          icon: Icons.filter_center_focus_rounded,
-          accentColor: const Color(0xFF06B6D4),
-          title: 'Escanear QR Institucional',
-          subtitle: 'Escanea credenciales o fotochecks de los colaboradores.',
-          height: 140,
-          watermarkIcon: Icons.qr_code_2_rounded,
-          onTap: () => _handleEscanearQr(context),
+        Container(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+          decoration: BoxDecoration(color: teal, borderRadius: BorderRadius.circular(24)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Expanded(child: Text('Control de\nasistencia', style: TextStyle(color: Colors.white, fontSize: 23, height: 1.18, fontWeight: FontWeight.w800))),
+              Container(width: 48, height: 48, decoration: const BoxDecoration(color: Color(0xFF07595B), shape: BoxShape.circle), child: const Icon(Icons.qr_code_2_rounded, color: Colors.white, size: 26)),
+            ]),
+            const SizedBox(height: 7),
+            Text('Genera el código QR del ${_getCurrentShiftLabel().toLowerCase()} para tu equipo o escanea un código para marcar tu propia asistencia.', style: const TextStyle(color: Color(0xFFC6F5F1), fontSize: 13.5, height: 1.4)),
+            const SizedBox(height: 17),
+            SizedBox(width: double.infinity, height: 52, child: ElevatedButton.icon(
+              onPressed: () => _handleGenerarQr(context, user),
+              icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+              label: const Text('Generar QR de turno', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFF07595B), elevation: 0, shape: const StadiumBorder()),
+            )),
+            const SizedBox(height: 8),
+            SizedBox(width: double.infinity, height: 52, child: OutlinedButton.icon(
+              onPressed: () => _handleEscanearQr(context),
+              icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+              label: const Text('Escanear QR', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+              style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Color(0xFF4A9998)), backgroundColor: const Color(0xFF07595B), shape: const StadiumBorder()),
+            )),
+          ]),
         ),
       ],
     );
+  }
+
+  String _formatRecordTime(AttendanceModel? record) {
+    if (record == null) return '--:--';
+    return '${record.timestamp.hour.toString().padLeft(2, '0')}:${record.timestamp.minute.toString().padLeft(2, '0')}';
   }
 
   // ===========================================================================
@@ -2094,7 +2088,7 @@ class _DashboardTabState extends State<DashboardTab> {
                 const SizedBox(height: 16),
                 Text(entry == null ? 'Qué gusto verte hoy. Tu turno está programado de ${schedule.checkInTimeFormatted} a ${schedule.checkOutTimeFormatted} y aún no registras tu entrada.' : exit == null ? 'Tu entrada quedó registrada a las ${time(entry)}. Recuerda registrar tu salida al finalizar tu jornada.' : 'Tu jornada de hoy quedó registrada. ¡Que tengas un buen día!', style: TextStyle(color: inkColor, fontSize: 14, height: 1.45)),
                 const SizedBox(height: 15), Divider(height: 1, color: border), const SizedBox(height: 10),
-                Row(children: [Icon(Icons.apartment_rounded, size: 16, color: inkColor), const SizedBox(width: 6), Expanded(child: Text('${user.area.isNotEmpty ? user.area : 'Oficina Central'} · Híbrido', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: inkColor, fontSize: 12))), Text(schedule.timeRangeFormatted, style: TextStyle(color: titleColor, fontSize: 12, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()]))]),
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Icon(Icons.apartment_rounded, size: 16, color: inkColor), const SizedBox(width: 6), Text('IIAP, Sede Central, Iquitos', style: TextStyle(color: inkColor, fontSize: 12))]), const SizedBox(height: 8), Row(children: [Expanded(child: Text(_isAfternoonShift ? 'Turno Tarde' : 'Turno Mañana', style: TextStyle(color: inkColor, fontSize: 12))), Text(_currentShiftTimeRange, style: TextStyle(color: titleColor, fontSize: 12, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()]))])]),
               ]),
             ),
             Container(
@@ -2292,7 +2286,7 @@ class _DashboardTabState extends State<DashboardTab> {
     final nameParts = user.fullName.trim().split(RegExp(r'\s+'));
     final firstName = nameParts.isNotEmpty ? nameParts.first : 'Usuario';
     final cargo = user.office.isNotEmpty ? user.office : (user.position?.isNotEmpty == true ? user.position! : 'Servidor Público');
-    final dependencia = user.area.isNotEmpty ? user.area : (user.department?.isNotEmpty == true ? user.department! : 'Sede Central IIAP');
+    const dependencia = 'IIAP, Sede Central, Iquitos';
 
     return _buildPremiumCard(
       context: context,

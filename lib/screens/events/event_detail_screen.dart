@@ -1180,10 +1180,12 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         final isAdmin = currentUser?.isAdmin == true || isSuperAdmin;
         final isAssignedManager = currentUser != null &&
             _currentEvent.managerIds.contains(currentUser.id);
-        final canManage = currentUser?.canManageEvents == true ||
-            isSuperAdmin ||
-            isAdmin ||
-            isAssignedManager;
+        final canManage = currentUser != null &&
+            !currentUser.isSupervisor &&
+            (currentUser.canManageEvents ||
+                isSuperAdmin ||
+                isAdmin ||
+                isAssignedManager);
         final canProjectQr = canManage;
         final isAlreadyRegistered = currentUser != null &&
             _currentEvent.isUserModelRegistered(currentUser);

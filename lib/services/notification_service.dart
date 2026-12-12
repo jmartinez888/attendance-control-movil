@@ -538,11 +538,11 @@ class NotificationService {
     // Mañana: Alarma 07:45 AM (aviso oportuno antes del ingreso institucional)
     // Salida Mañana: 13:00 PM (01:00 PM - refrigerio)
     // Entrada Tarde: 14:00 PM (02:00 PM - hora oficial actualizada por el Inge)
-    // Salida Tarde: 18:30 PM (06:30 PM - fin de jornada laboral diaria)
+    // Salida Tarde: 19:00 (07:00 PM - fin de jornada laboral diaria)
     final morningEntryTime = prefs.getString('notif_morning_entry_time') ?? '07:45';
     final morningExitTime = prefs.getString('notif_morning_exit_time') ?? '13:00';
     final afternoonEntryTime = prefs.getString('notif_afternoon_entry_time') ?? '14:00';
-    final afternoonExitTime = prefs.getString('notif_afternoon_exit_time') ?? '18:30';
+    final afternoonExitTime = prefs.getString('notif_afternoon_exit_time') ?? '19:00';
 
     final mInParts = morningEntryTime.split(':');
     final mOutParts = morningExitTime.split(':');
@@ -915,7 +915,7 @@ class NotificationService {
           // Suprimir el aviso de salida de hoy y conservar la recurrencia semanal.
           await _skipAttendanceReminderForToday(ID_AFTERNOON_EXIT);
         } else if (type == AttendanceType.CHECK_IN) {
-          // Asegurar que la alarma de salida a las 18:30 esté activa
+          // Asegurar que la alarma de salida a las 19:00 esté activa
           await scheduleAllAttendanceReminders();
         }
       }
@@ -989,7 +989,7 @@ class NotificationService {
 
       // Regla Tarde:
       if (afternoonCheckIn != null && afternoonCheckOut == null) {
-        if (nowTotalMinutes >= 18 * 60 + 30) {
+        if (nowTotalMinutes >= 19 * 60) {
           final afternoonNotifKey = 'notif_afternoon_checkout_$dateKey';
           final alreadyNotified = prefs.getBool(afternoonNotifKey) == true;
           if (!alreadyNotified) {

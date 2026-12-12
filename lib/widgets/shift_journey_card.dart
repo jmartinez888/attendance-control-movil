@@ -108,9 +108,9 @@ class ShiftJourneyCard extends StatelessWidget {
     final todayStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
     final isPastDay = journey.workDate.compareTo(todayStr) < 0;
 
-    // Horas de salida de referencia: Mañana 13:00 (780m), Tarde 18:30 (1110m)
+    // Horas de salida de referencia: Mañana 13:00 (780m), Tarde 19:00 (1140m)
     final nowMinutes = now.hour * 60 + now.minute;
-    final scheduledExitMins = isMorning ? 13 * 60 : 18 * 60 + 30;
+    final scheduledExitMins = isMorning ? 13 * 60 : 19 * 60;
     final isPastExitTime = journey.workDate == todayStr ? nowMinutes >= scheduledExitMins : true;
 
     final isMissingCheckout = !hasExit && (isPastDay || isPastExitTime);
