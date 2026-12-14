@@ -137,6 +137,23 @@ enum AppAccentColor {
     lightGradient: [Color(0xFFCA8A04), Color(0xFF854D0E)],
     darkGradient: [Color(0xFF281F08), Color(0xFF140F03)],
     accentSample: Color(0xFFFACC15),
+  ),
+  pureWhite(
+    id: 'white',
+    displayName: 'BLANCO',
+    lightPrimary: Color(0xFF0D4F4B),
+    darkPrimary: Color(0xFFFFFFFF),
+    lightScaffoldBg: Color(0xFFF5F8F7),
+    darkScaffoldBg: Color(0xFF090D16),
+    lightCardBg: Colors.white,
+    darkCardBg: Color(0xFF111827),
+    lightCardBorder: Color(0xFFD5E1DF),
+    darkCardBorder: Color(0xFF263042),
+    lightContainer: Color(0xFFE3EFEA),
+    darkContainer: Color(0xFF1E293B),
+    lightGradient: [Color(0xFF0D4F4B), Color(0xFF073633)],
+    darkGradient: [Color(0xFF1E293B), Color(0xFF090D16)],
+    accentSample: Color(0xFFFFFFFF),
   );
 
   final String id;
@@ -198,15 +215,57 @@ class ThemeService {
 
   static SharedPreferences? _prefs;
 
-  static bool get isDarkMode => true;
+  static bool get isDarkMode => themeModeNotifier.value == ThemeMode.dark;
   static AppAccentColor get currentAccent => accentColorNotifier.value;
+  static String get currentThemeModeId {
+    return switch (themeModeNotifier.value) {
+      ThemeMode.light => 'light',
+      ThemeMode.system => 'auto',
+      ThemeMode.dark => 'dark',
+    };
+  }
+
+  static const Color darkInk = Color(0xFF0B1417);
+  static const Color lightInk = Colors.white;
+
+  /// Retorna blanco o tinta oscura según cuál maximice el contraste WCAG sobre [background].
+  static Color onColor(Color background) {
+    final lum = background.computeLuminance();
+    final contrastWithWhite = 1.05 / (lum + 0.05);
+    final contrastWithDark = (lum + 0.05) / (darkInk.computeLuminance() + 0.05);
+    return contrastWithWhite >= contrastWithDark ? lightInk : darkInk;
+  }
 
   static Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
-    themeModeNotifier.value = ThemeMode.dark;
-
     final savedAccent = _prefs?.getString(_keyAccentColor);
-    accentColorNotifier.value = AppAccentColor.fromId(savedAccent ?? 'green');
+    final accent = AppAccentColor.fromId(savedAccent ?? 'green');
+    accentColorNotifier.value = accent;
+
+    final savedMode = _prefs?.getString(_keyThemeMode);
+    themeModeNotifier.value = switch (savedMode) {
+      'light' => ThemeMode.light,
+      'auto' => ThemeMode.system,
+      'dark' => ThemeMode.dark,
+      // Mantener la preferencia anterior cuando todavía no existe un modo
+      // guardado de forma independiente del color de acento.
+      _ => accent == AppAccentColor.pureWhite ||
+              _prefs?.getBool(_keyDarkMode) == false
+          ? ThemeMode.light
+          : ThemeMode.dark,
+    };
+  }
+
+  static Future<void> _persistString(String key, String value) async {
+    final prefs = _prefs ?? await SharedPreferences.getInstance();
+    _prefs = prefs;
+    await prefs.setString(key, value);
+  }
+
+  static Future<void> _persistBool(String key, bool value) async {
+    final prefs = _prefs ?? await SharedPreferences.getInstance();
+    _prefs = prefs;
+    await prefs.setBool(key, value);
   }
 
   static void setThemeMode(ThemeMode mode) {
@@ -217,8 +276,8 @@ class ThemeService {
     } else if (mode == ThemeMode.system) {
       modeStr = 'auto';
     }
-    _prefs?.setString(_keyThemeMode, modeStr);
-    _prefs?.setBool(_keyDarkMode, mode == ThemeMode.dark);
+    _persistString(_keyThemeMode, modeStr);
+    _persistBool(_keyDarkMode, mode == ThemeMode.dark);
   }
 
   static void toggleDarkMode(bool enabled) {
@@ -226,14 +285,79 @@ class ThemeService {
   }
 
   static void setAccentColor(AppAccentColor color) {
-    if (accentColorNotifier.value == color) return;
+    final targetMode =
+        color == AppAccentColor.pureWhite ? ThemeMode.light : ThemeMode.dark;
+    if (accentColorNotifier.value == color &&
+        themeModeNotifier.value == targetMode) {
+      return;
+    }
     accentColorNotifier.value = color;
-    _prefs?.setString(_keyAccentColor, color.id);
+    _persistString(_keyAccentColor, color.id);
+    setThemeMode(targetMode);
+  }
+
+  /// Sincroniza el tema local con las preferencias guardadas en el perfil del usuario.
+  static Future<void> applyFromUser({
+    String? appTheme,
+    String? appThemeMode,
+  }) async {
+    final cleanTheme = appTheme?.trim().toLowerCase();
+    final cleanMode = appThemeMode?.trim().toLowerCase();
+    if (cleanTheme != null && cleanTheme.isNotEmpty) {
+      final accent = AppAccentColor.fromId(cleanTheme);
+      if (accentColorNotifier.value != accent) {
+        accentColorNotifier.value = accent;
+      }
+      await _persistString(_keyAccentColor, accent.id);
+    }
+    if (cleanMode != null && cleanMode.isNotEmpty) {
+      final mode = switch (cleanMode) {
+        'light' => ThemeMode.light,
+        'auto' => ThemeMode.system,
+        'dark' => ThemeMode.dark,
+        _ => null,
+      };
+      if (mode != null) {
+        if (themeModeNotifier.value != mode) {
+          themeModeNotifier.value = mode;
+        }
+        await _persistString(_keyThemeMode, cleanMode);
+        await _persistBool(_keyDarkMode, mode == ThemeMode.dark);
+      }
+    }
   }
 
   static Color primaryColor(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return currentAccent.primaryOf(isDark);
+  }
+
+  static Color onPrimaryColor(BuildContext context) {
+    return onColor(primaryColor(context));
+  }
+
+  static Color surfaceTextColor(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return isDark ? Colors.white : const Color(0xFF102027);
+  }
+
+  static Color secondaryButtonBg(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return isDark
+        ? containerColor(context).withValues(alpha: 0.42)
+        : const Color(0xFFF1F5F5);
+  }
+
+  static Color secondaryButtonFg(BuildContext context) {
+    return surfaceTextColor(context);
+  }
+
+  static Color disabledPrimaryBg(BuildContext context) {
+    return primaryColor(context).withValues(alpha: 0.36);
+  }
+
+  static Color disabledPrimaryFg(BuildContext context) {
+    return onPrimaryColor(context).withValues(alpha: 0.72);
   }
 
   static Color scaffoldBg(BuildContext context) {

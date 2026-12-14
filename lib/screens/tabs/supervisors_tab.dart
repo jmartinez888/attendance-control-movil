@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../utils/responsive.dart';
 import '../../models/user_model.dart';
 import '../../models/schedule_model.dart';
@@ -19,20 +20,31 @@ class SupervisorsTab extends StatefulWidget {
 
 class _SupervisorsTabState extends State<SupervisorsTab> {
   bool _isLoading = true;
-  int _activeSupervisorsCount = 0;
   int _maxSupervisors = 3;
   int _availableSlots = 3;
   List<UserModel> _allUsers = [];
+  late final TextEditingController _searchController;
   String _searchQuery = '';
   String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
-    _loadData();
+    _searchController = TextEditingController();
+    _loadData(resetSearch: false);
   }
 
-  Future<void> _loadData() async {
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadData({bool resetSearch = true}) async {
+    if (resetSearch) {
+      _searchController.clear();
+      _searchQuery = '';
+    }
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -42,32 +54,10 @@ class _SupervisorsTabState extends State<SupervisorsTab> {
     final isAdmin = currentUser?.isAdmin == true;
 
     try {
-      if (isAdmin) {
-        try {
-          final supData = await UsersService.getSupervisors();
-          final list = supData['supervisors'] is List ? (supData['supervisors'] as List) : [];
-          final totalCount = (supData['total'] is int)
-              ? supData['total'] as int
-              : (supData['current_count'] is int ? supData['current_count'] as int : list.length);
-          final maxSup = (supData['max_limit'] is int)
-              ? supData['max_limit'] as int
-              : (supData['max_supervisors'] is int ? supData['max_supervisors'] as int : 3);
-          final avail = (supData['available_slots'] is int)
-              ? supData['available_slots'] as int
-              : (maxSup - totalCount).clamp(0, maxSup);
-
-          _activeSupervisorsCount = totalCount;
-          _maxSupervisors = maxSup;
-          _availableSlots = avail;
-        } catch (_) {}
-      }
-
-      List<UserModel> usersData = [];
-      try {
-        usersData = await UsersService.findAll();
-      } catch (_) {
-        // En caso de que el usuario sea supervisor y el endpoint general requiera admin,
-        // extraemos el directorio de colaboradores desde los registros institucionales
+      final supFuture = isAdmin
+          ? UsersService.getSupervisors().catchError((_) => <String, dynamic>{})
+          : Future.value(<String, dynamic>{});
+      final usersFuture = UsersService.findAll().catchError((_) async {
         try {
           final records = await AttendanceService.getAllRecords();
           final Map<String, UserModel> map = {};
@@ -81,8 +71,30 @@ class _SupervisorsTabState extends State<SupervisorsTab> {
               );
             }
           }
-          usersData = map.values.toList();
-        } catch (_) {}
+          return map.values.toList();
+        } catch (_) {
+          return <UserModel>[];
+        }
+      });
+
+      final results = await Future.wait([supFuture, usersFuture]);
+      final supData = results[0] as Map<String, dynamic>;
+      final usersData = results[1] as List<UserModel>;
+
+      if (isAdmin && supData.isNotEmpty) {
+        final list = supData['supervisors'] is List ? (supData['supervisors'] as List) : [];
+        final totalCount = (supData['total'] is int)
+            ? supData['total'] as int
+            : (supData['current_count'] is int ? supData['current_count'] as int : list.length);
+        final maxSup = (supData['max_limit'] is int)
+            ? supData['max_limit'] as int
+            : (supData['max_supervisors'] is int ? supData['max_supervisors'] as int : 3);
+        final avail = (supData['available_slots'] is int)
+            ? supData['available_slots'] as int
+            : (maxSup - totalCount).clamp(0, maxSup);
+
+        _maxSupervisors = maxSup;
+        _availableSlots = avail;
       }
 
       if (mounted) {
@@ -132,641 +144,445 @@ class _SupervisorsTabState extends State<SupervisorsTab> {
     }
   }
 
-  Future<void> _confirmDeleteUser(UserModel targetUser) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Eliminar Cuenta'),
-        content: Text(
-          '¿Estás seguro de que deseas eliminar la cuenta de ${targetUser.fullName} (${targetUser.email})?\n\nEsta acción permitirá que el usuario pueda registrarse nuevamente desde cero.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Sí, Eliminar Cuenta', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true) {
-      try {
-        await UsersService.deleteUser(targetUser.id);
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Cuenta de ${targetUser.fullName} eliminada exitosamente.'),
-            backgroundColor: Colors.green,
-          ),
-        );
-        _loadData();
-      } on ApiException catch (e) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message), backgroundColor: const Color(0xFFEF4444)),
-        );
-      } catch (e) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al eliminar cuenta: $e'), backgroundColor: const Color(0xFFEF4444)),
-        );
-      }
+  Color _getRoleColor(UserRole role) {
+    switch (role) {
+      case UserRole.SUPERADMIN:
+      case UserRole.ADMIN:
+        return const Color(0xFFD97706);
+      case UserRole.ADMIN_EVENTO:
+        return const Color(0xFF2563EB);
+      case UserRole.GESTOR_EVENTO:
+        return const Color(0xFF0D9488);
+      case UserRole.SUPERVISOR:
+        return const Color(0xFF7C3AED);
+      case UserRole.USER:
+        return const Color(0xFF10B981);
     }
   }
 
-  Widget _buildAdminUserActions(UserModel u) {
-    return PopupMenuButton<String>(
-      icon: const Icon(Icons.more_vert_rounded, size: 20, color: Color(0xFF64748B)),
-      tooltip: 'Opciones de Administrador',
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      onSelected: (value) {
-        switch (value) {
-          case 'set_admin':
-            _changeUserRole(u, UserRole.ADMIN);
-            break;
-          case 'set_supervisor':
-            _changeUserRole(u, UserRole.SUPERVISOR);
-            break;
-          case 'set_user':
-            _changeUserRole(u, UserRole.USER);
-            break;
-          case 'edit_office_area':
-            _showEditUserOfficeAreaDialog(u);
-            break;
-          case 'delete_user':
-            _confirmDeleteUser(u);
-            break;
-        }
-      },
-      itemBuilder: (ctx) => [
-        const PopupMenuItem<String>(
-          value: 'edit_office_area',
-          child: Row(
-            children: [
-              Icon(Icons.edit_note_rounded, size: 18, color: Color(0xFF2D5E2A)),
-              SizedBox(width: 8),
-              Text('Editar Oficina y Área', style: TextStyle(fontSize: 13)),
-            ],
+  Widget _buildSheetActionTile({
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    bool isDanger = false,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final itemBg = isDanger
+        ? (isDark ? const Color(0xFF450A0A).withValues(alpha: 0.35) : const Color(0xFFFEF2F2))
+        : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC));
+    final borderCol = isDanger
+        ? const Color(0xFFEF4444).withValues(alpha: 0.35)
+        : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0));
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            decoration: BoxDecoration(
+              color: itemBg,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: borderCol, width: 1),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: isDark ? 0.2 : 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: color.withValues(alpha: 0.25)),
+                  ),
+                  child: Icon(icon, size: 20, color: color),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.bold,
+                          color: isDanger ? const Color(0xFFEF4444) : (isDark ? Colors.white : const Color(0xFF0F172A)),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: isDanger
+                      ? const Color(0xFFEF4444).withValues(alpha: 0.6)
+                      : (isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8)),
+                ),
+              ],
+            ),
           ),
         ),
-        if (u.role != UserRole.ADMIN)
-          const PopupMenuItem<String>(
-            value: 'set_admin',
-            child: Row(
-              children: [
-                Icon(Icons.admin_panel_settings_rounded, size: 18, color: Color(0xFF2D5E2A)),
-                SizedBox(width: 8),
-                Text('Asignar Administrador', style: TextStyle(fontSize: 13)),
-              ],
-            ),
-          ),
-        if (u.role != UserRole.SUPERVISOR)
-          const PopupMenuItem<String>(
-            value: 'set_supervisor',
-            child: Row(
-              children: [
-                Icon(Icons.verified_user_rounded, size: 18, color: Color(0xFF2563EB)),
-                SizedBox(width: 8),
-                Text('Asignar Supervisor', style: TextStyle(fontSize: 13)),
-              ],
-            ),
-          ),
-        if (u.role != UserRole.USER)
-          const PopupMenuItem<String>(
-            value: 'set_user',
-            child: Row(
-              children: [
-                Icon(Icons.person_outline_rounded, size: 18, color: Color(0xFF64748B)),
-                SizedBox(width: 8),
-                Text('Cambiar a Rol User', style: TextStyle(fontSize: 13)),
-              ],
-            ),
-          ),
-        const PopupMenuDivider(),
-        const PopupMenuItem<String>(
-          value: 'delete_user',
-          child: Row(
-            children: [
-              Icon(Icons.delete_outline_rounded, size: 18, color: Color(0xFFEF4444)),
-              SizedBox(width: 8),
-              Text('Eliminar Cuenta', style: TextStyle(fontSize: 13, color: Color(0xFFEF4444))),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
   }
 
-  void _showEditUserOfficeAreaDialog(UserModel targetUser) {
-    final officeCtrl = TextEditingController(text: targetUser.office);
-    final areaCtrl = TextEditingController(text: targetUser.area);
+  Future<bool?> _confirmChangeRoleDialog(BuildContext sheetCtx, UserModel targetUser, UserRole newRole) async {
+    final isDark = Theme.of(sheetCtx).brightness == Brightness.dark;
+    final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+    final borderCol = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final primary = ThemeService.primaryColor(sheetCtx);
 
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    return showDialog<bool>(
+      context: sheetCtx,
+      useRootNavigator: true,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: dialogBg,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: borderCol),
+        ),
         title: Row(
           children: [
-            const Icon(Icons.apartment_rounded, color: Color(0xFF2D5E2A)),
-            const SizedBox(width: 8),
-            Expanded(
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: _getRoleColor(newRole).withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(Icons.help_outline_rounded, color: _getRoleColor(newRole), size: 22),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(
               child: Text(
-                'Oficina y Área: ${targetUser.fullName}',
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                '¿Estás Seguro?',
+                style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.bold),
               ),
             ),
           ],
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Actualiza la oficina y área asignada a este colaborador:',
-              style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: officeCtrl,
-              decoration: InputDecoration(
-                labelText: 'Oficina',
-                hintText: 'Ej. Presidencia, Sede Central...',
-                prefixIcon: const Icon(Icons.apartment_rounded, size: 20),
-                filled: true,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: areaCtrl,
-              decoration: InputDecoration(
-                labelText: 'Área',
-                hintText: 'Ej. Tecnologías, Recursos Humanos...',
-                prefixIcon: const Icon(Icons.grid_view_rounded, size: 20),
-                filled: true,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-            ),
-          ],
+        content: Text(
+          '¿Deseas asignar el rol de "${newRole.displayName}" a ${targetUser.fullName}?',
+          style: TextStyle(
+            fontSize: 13.5,
+            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
+            height: 1.4,
+          ),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancelar'),
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: Text(
+              'Cancelar',
+              style: TextStyle(color: isDark ? Colors.grey[400] : Colors.grey[600]),
+            ),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF2D5E2A),
-              foregroundColor: Colors.white,
+              backgroundColor: primary,
+              foregroundColor: ThemeService.onColor(primary),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
             ),
-            onPressed: () async {
-              final newOffice = officeCtrl.text.trim();
-              final newArea = areaCtrl.text.trim();
-              Navigator.of(ctx).pop();
-
-              try {
-                await UsersService.updateUser(targetUser.id, {
-                  'position': newOffice,
-                  'department': newArea,
-                });
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Oficina y Área actualizadas para ${targetUser.fullName}.'),
-                    backgroundColor: const Color(0xFF2D5E2A),
-                  ),
-                );
-                _loadData();
-              } catch (e) {
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Error al actualizar: $e'),
-                    backgroundColor: const Color(0xFFEF4444),
-                  ),
-                );
-              }
-            },
-            child: const Text('Guardar'),
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            child: const Text('Aceptar', style: TextStyle(fontWeight: FontWeight.bold)),
           ),
         ],
       ),
     );
   }
 
-  void _showDirectDeleteDialog() {
-    final controller = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
-          children: [
-            Icon(Icons.person_remove_rounded, color: Color(0xFFEF4444)),
-            SizedBox(width: 8),
-            Text('Eliminar por Correo o ID', style: TextStyle(fontSize: 16)),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Ingresa el nombre, correo o ID de la cuenta que deseas eliminar (ej: Jhon):',
-              style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: controller,
-              decoration: InputDecoration(
-                hintText: 'ej. Jhon o jhon@iiap.gob.pe',
-                prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                filled: true,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () async {
-              final query = controller.text.trim();
-              if (query.isEmpty) return;
-              Navigator.of(ctx).pop();
-
-              final match = _allUsers.cast<UserModel?>().firstWhere(
-                (u) =>
-                    u != null &&
-                    (u.email.toLowerCase() == query.toLowerCase() ||
-                        u.id == query ||
-                        u.fullName.toLowerCase().contains(query.toLowerCase())),
-                orElse: () => null,
-              );
-
-              if (match != null) {
-                _confirmDeleteUser(match);
-              } else {
-                try {
-                  await UsersService.deleteUser(query);
-                  if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Cuenta $query eliminada exitosamente.'),
-                      backgroundColor: Colors.green,
-                    ),
-                  );
-                  _loadData();
-                } catch (e) {
-                  if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('No se encontró cuenta para "$query".'),
-                      backgroundColor: const Color(0xFFEF4444),
-                    ),
-                  );
-                }
-              }
-            },
-            child: const Text('Buscar y Eliminar'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _openScheduleDialog(UserModel user) {
-    final currentSchedule = ScheduleService.getSchedule(user.id, user: user);
-    ScheduleType selectedType = currentSchedule.type;
-    int checkInH = currentSchedule.checkInHour;
-    int checkInM = currentSchedule.checkInMinute;
-    int checkOutH = currentSchedule.checkOutHour;
-    int checkOutM = currentSchedule.checkOutMinute;
-    int tolerance = currentSchedule.toleranceMinutes;
+  void _showUserManagementSheet(UserModel u) {
+    final current = StorageService.currentUser;
+    final isSuperAdmin = current?.isSuperAdmin == true;
+    final isAdmin = current?.isAdmin == true;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      enableDrag: true,
+      isDismissible: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+      barrierColor: Colors.black.withValues(alpha: 0.65),
+      builder: (ctx) {
+        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        final primary = ThemeService.primaryColor(ctx);
 
-          void updatePreset(ScheduleType type) {
-            final def = ScheduleModel.defaultForType(userId: user.id, type: type);
-            setSheetState(() {
-              selectedType = type;
-              checkInH = def.checkInHour;
-              checkInM = def.checkInMinute;
-              checkOutH = def.checkOutHour;
-              checkOutM = def.checkOutMinute;
-              tolerance = def.toleranceMinutes;
-            });
-          }
+        final bgCol = isDark ? const Color(0xFF0F172A) : Colors.white;
+        final cardBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
+        final borderCol = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+        final textMuted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 
-          Future<void> pickCheckInTime() async {
-            final picked = await showTimePicker(
-              context: ctx,
-              initialTime: TimeOfDay(hour: checkInH, minute: checkInM),
-            );
-            if (picked != null) {
-              setSheetState(() {
-                checkInH = picked.hour;
-                checkInM = picked.minute;
-                selectedType = ScheduleType.personalizado;
-              });
-            }
-          }
-
-          Future<void> pickCheckOutTime() async {
-            final picked = await showTimePicker(
-              context: ctx,
-              initialTime: TimeOfDay(hour: checkOutH, minute: checkOutM),
-            );
-            if (picked != null) {
-              setSheetState(() {
-                checkOutH = picked.hour;
-                checkOutM = picked.minute;
-                selectedType = ScheduleType.personalizado;
-              });
-            }
-          }
-
-          return Container(
-            padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-            decoration: BoxDecoration(
-              color: ThemeService.cardBg(context),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            ),
-            child: SingleChildScrollView(
+        return Container(
+          constraints: BoxConstraints(
+            maxWidth: 520,
+            maxHeight: MediaQuery.of(ctx).size.height * 0.90,
+          ),
+          decoration: BoxDecoration(
+            color: bgCol,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            border: Border.all(color: borderCol, width: 1),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.35),
+                blurRadius: 30,
+                offset: const Offset(0, -6),
+              ),
+            ],
+          ),
+          child: SafeArea(
+              top: false,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Barra de agarre
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF475569) : const Color(0xFFCBD5E1),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF2D5E2A).withValues(alpha: 0.12),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.access_time_filled_rounded, color: Color(0xFF2D5E2A), size: 24),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Asignar Horario y Turno',
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold,
-                                color: isDark ? Colors.white : const Color(0xFF0F172A),
-                              ),
-                            ),
-                            Text(
-                              user.fullName,
-                              style: const TextStyle(fontSize: 13, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-
-                  // Sección Modalidad y Turno
-                  Text(
-                    'MODALIDAD Y TURNO LABORAL',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.6,
-                      color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Lista de opciones preestablecidas
-                  _buildPresetTile(
-                    title: 'Horario Institucional Regular',
-                    subtitle: 'Entrada 08:00 AM (Tolerancia hasta 08:30 AM) • Salida 05:00 PM',
-                    type: ScheduleType.institucional,
-                    isSelected: selectedType == ScheduleType.institucional,
-                    isDark: isDark,
-                    onTap: () => updatePreset(ScheduleType.institucional),
-                  ),
-                  const SizedBox(height: 8),
-                  _buildPresetTile(
-                    title: 'Horario Personalizado',
-                    subtitle: 'Ajustar horas de entrada y salida libremente',
-                    type: ScheduleType.personalizado,
-                    isSelected: selectedType == ScheduleType.personalizado,
-                    isDark: isDark,
-                    onTap: () => updatePreset(ScheduleType.personalizado),
-                  ),
-
-                  const SizedBox(height: 18),
-
-                  // Visualización y selección manual de horas
-                  Row(
-                    children: [
-                      Expanded(
-                        child: InkWell(
-                          onTap: pickCheckInTime,
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: ThemeService.cardBorder(context)),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text('Hora Entrada', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-                                const SizedBox(height: 4),
-                                Row(
-                                  children: [
-                                    const Icon(Icons.login_rounded, size: 16, color: Color(0xFF16A34A)),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      '${checkInH.toString().padLeft(2, '0')}:${checkInM.toString().padLeft(2, '0')}',
-                                      style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.bold,
-                                        color: isDark ? Colors.white : const Color(0xFF0F172A),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: InkWell(
-                          onTap: pickCheckOutTime,
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: ThemeService.cardBorder(context)),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text('Hora Salida', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-                                const SizedBox(height: 4),
-                                Row(
-                                  children: [
-                                    const Icon(Icons.logout_rounded, size: 16, color: Color(0xFFD97706)),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      '${checkOutH.toString().padLeft(2, '0')}:${checkOutM.toString().padLeft(2, '0')}',
-                                      style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.bold,
-                                        color: isDark ? Colors.white : const Color(0xFF0F172A),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // Tolerancia de Ingreso
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Tolerancia de ingreso:',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF2D5E2A).withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '$tolerance minutos',
-                          style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF2D5E2A), fontSize: 13),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Slider(
-                    value: tolerance.toDouble().clamp(0.0, 60.0),
-                    min: 0,
-                    max: 60,
-                    divisions: 12,
-                    activeColor: ThemeService.primaryColor(context),
-                    onChanged: (val) {
-                      setSheetState(() => tolerance = val.toInt());
+                  // Encabezado Fijo y Draggable (permite deslizar hacia abajo para salir)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onVerticalDragEnd: (details) {
+                      if ((details.primaryVelocity ?? 0) > 120 && Navigator.of(ctx).canPop()) {
+                        Navigator.of(ctx).pop();
+                      }
                     },
-                  ),
-
-                  const SizedBox(height: 14),
-
-                  // Botón de Confirmación
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: ThemeService.primaryColor(context),
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        elevation: 0,
-                      ),
-                      onPressed: () async {
-                        final updatedSchedule = ScheduleModel(
-                          userId: user.id,
-                          type: selectedType,
-                          checkInHour: checkInH,
-                          checkInMinute: checkInM,
-                          checkOutHour: checkOutH,
-                          checkOutMinute: checkOutM,
-                          toleranceMinutes: tolerance,
-                          updatedAt: DateTime.now(),
-                          updatedByName: StorageService.currentUser?.fullName,
-                        );
-
-                        final messenger = ScaffoldMessenger.of(context);
-                        await ScheduleService.saveSchedule(updatedSchedule);
-
-                        if (ctx.mounted) {
-                          Navigator.of(ctx).pop();
-                        }
-                        if (mounted) {
-                          messenger.showSnackBar(
-                            SnackBar(
-                              content: Row(
-                                children: [
-                                  const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      'Horario actualizado para ${user.fullName}:\n${updatedSchedule.fullLabel} (Tol: $tolerance min)',
-                                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    onVerticalDragUpdate: (details) {
+                      if ((details.primaryDelta ?? 0) > 6 && Navigator.of(ctx).canPop()) {
+                        Navigator.of(ctx).pop();
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Tarjeta de perfil de usuario
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: cardBg,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: borderCol),
+                            ),
+                            child: Row(
+                              children: [
+                                // Avatar con iniciales
+                                CircleAvatar(
+                                  radius: 22,
+                                  backgroundColor: primary.withValues(alpha: 0.15),
+                                  child: Text(
+                                    u.fullName.isNotEmpty
+                                        ? u.fullName.trim().split(' ').map((e) => e.isNotEmpty ? e[0] : '').take(2).join().toUpperCase()
+                                        : 'U',
+                                    style: TextStyle(
+                                      color: primary,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15,
                                     ),
                                   ),
-                                ],
-                              ),
-                              backgroundColor: const Color(0xFF15803D),
-                              behavior: SnackBarBehavior.floating,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              u.fullName,
+                                              style: const TextStyle(
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.bold,
+                                                letterSpacing: 0.2,
+                                              ),
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                            decoration: BoxDecoration(
+                                              color: _getRoleColor(u.role).withValues(alpha: 0.15),
+                                              borderRadius: BorderRadius.circular(8),
+                                              border: Border.all(color: _getRoleColor(u.role).withValues(alpha: 0.35)),
+                                            ),
+                                            child: Text(
+                                              u.role.displayName,
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.bold,
+                                                color: _getRoleColor(u.role),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Row(
+                                        children: [
+                                          if (u.documentNumber != null && u.documentNumber!.isNotEmpty) ...[
+                                            Text(
+                                              'DNI: ${u.documentNumber}',
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w500,
+                                                color: textMuted,
+                                              ),
+                                            ),
+                                            Text(' • ', style: TextStyle(color: textMuted, fontSize: 11)),
+                                          ],
+                                          Expanded(
+                                            child: Text(
+                                              u.office.isNotEmpty ? u.office : 'Sin cargo asignado',
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                color: textMuted,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                          );
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // Lista scrollable con detección de swipe hacia abajo
+                  Flexible(
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: (scrollInfo) {
+                        if (scrollInfo.metrics.pixels <= 0) {
+                          if (scrollInfo is OverscrollNotification && scrollInfo.overscroll < -6) {
+                            if (Navigator.of(ctx).canPop()) {
+                              Navigator.of(ctx).pop();
+                              return true;
+                            }
+                          }
+                          if (scrollInfo is ScrollUpdateNotification && (scrollInfo.scrollDelta ?? 0) < -12) {
+                            if (Navigator.of(ctx).canPop()) {
+                              Navigator.of(ctx).pop();
+                              return true;
+                            }
+                          }
                         }
+                        return false;
                       },
-                      child: const Text(
-                        'Guardar Horario',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                      child: SingleChildScrollView(
+                        physics: const ClampingScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(18, 4, 18, 20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // SECCIÓN: ROLES Y PRIVILEGIOS
+                            Text(
+                              'ROLES Y PRIVILEGIOS',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.8,
+                                color: textMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+
+                            if (isSuperAdmin && u.role != UserRole.ADMIN)
+                              _buildSheetActionTile(
+                                icon: Icons.admin_panel_settings_rounded,
+                                color: const Color(0xFFF59E0B),
+                                title: 'Admin / Presidente',
+                                subtitle: 'Control administrativo total del sistema',
+                                onTap: () async {
+                                  final ok = await _confirmChangeRoleDialog(ctx, u, UserRole.ADMIN);
+                                  if (ok == true) {
+                                    if (ctx.mounted) Navigator.of(ctx).pop();
+                                    _changeUserRole(u, UserRole.ADMIN);
+                                  }
+                                },
+                              ),
+
+                            if (isAdmin && u.role != UserRole.ADMIN_EVENTO)
+                              _buildSheetActionTile(
+                                icon: Icons.event_available_rounded,
+                                color: const Color(0xFF3B82F6),
+                                title: 'Admin de Eventos',
+                                subtitle: 'Gestión y creación completa de eventos',
+                                onTap: () async {
+                                  final ok = await _confirmChangeRoleDialog(ctx, u, UserRole.ADMIN_EVENTO);
+                                  if (ok == true) {
+                                    if (ctx.mounted) Navigator.of(ctx).pop();
+                                    _changeUserRole(u, UserRole.ADMIN_EVENTO);
+                                  }
+                                },
+                              ),
+
+                            if (isAdmin && u.role != UserRole.GESTOR_EVENTO)
+                              _buildSheetActionTile(
+                                icon: Icons.qr_code_scanner_rounded,
+                                color: const Color(0xFF06B6D4),
+                                title: 'Gestor de Eventos',
+                                subtitle: 'Toma y escaneo de asistencia en eventos',
+                                onTap: () async {
+                                  final ok = await _confirmChangeRoleDialog(ctx, u, UserRole.GESTOR_EVENTO);
+                                  if (ok == true) {
+                                    if (ctx.mounted) Navigator.of(ctx).pop();
+                                    _changeUserRole(u, UserRole.GESTOR_EVENTO);
+                                  }
+                                },
+                              ),
+
+                            if (isAdmin && u.role != UserRole.SUPERVISOR)
+                              _buildSheetActionTile(
+                                icon: Icons.verified_user_rounded,
+                                color: const Color(0xFF8B5CF6),
+                                title: 'Supervisor de Asistencia',
+                                subtitle: 'Supervisión de jornadas y marcaciones',
+                                onTap: () async {
+                                  final ok = await _confirmChangeRoleDialog(ctx, u, UserRole.SUPERVISOR);
+                                  if (ok == true) {
+                                    if (ctx.mounted) Navigator.of(ctx).pop();
+                                    _changeUserRole(u, UserRole.SUPERVISOR);
+                                  }
+                                },
+                              ),
+
+                            if (u.role != UserRole.USER)
+                              _buildSheetActionTile(
+                                icon: Icons.person_rounded,
+                                color: const Color(0xFF64748B),
+                                title: 'Colaborador Regular',
+                                subtitle: 'Marcación estándar de jornada diaria',
+                                onTap: () async {
+                                  final ok = await _confirmChangeRoleDialog(ctx, u, UserRole.USER);
+                                  if (ok == true) {
+                                    if (ctx.mounted) Navigator.of(ctx).pop();
+                                    _changeUserRole(u, UserRole.USER);
+                                  }
+                                },
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -775,67 +591,273 @@ class _SupervisorsTabState extends State<SupervisorsTab> {
             ),
           );
         },
+      );
+  }
+
+  Widget _buildAdminUserActions(UserModel u) {
+    final current = StorageService.currentUser;
+    final isSuperAdmin = current?.isSuperAdmin == true;
+
+    // Si es SuperAdmin, no puede ser modificado por otros
+    if (u.isSuperAdmin && !isSuperAdmin) return const SizedBox.shrink();
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => _showUserManagementSheet(u),
+        child: Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+              width: 0.8,
+            ),
+          ),
+          child: const Icon(
+            Icons.more_vert_rounded,
+            size: 18,
+            color: Color(0xFF64748B),
+          ),
+        ),
       ),
     );
   }
 
-  Widget _buildPresetTile({
+  void _showDesignateQrModal() {
+    final current = StorageService.currentUser;
+    final isSuper = current?.isSuperAdmin == true;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      enableDrag: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 5,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFCBD5E1),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0D9488).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.qr_code_2_rounded, color: Color(0xFF0D9488), size: 24),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Designar Rol con QR',
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                          Text('El colaborador escaneará este código para ascender',
+                              style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                if (isSuper)
+                  _buildRoleQrTile(
+                    title: 'Admin Institucional',
+                    subtitle: 'Control administrativo general',
+                    icon: Icons.admin_panel_settings_rounded,
+                    color: const Color(0xFFF59E0B),
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      Navigator.of(context).push(
+                        QrDisplayScreen.route(
+                          mode: QrMode.roleAssignment,
+                          targetRole: 'ADMIN',
+                          customTitle: 'Admin Institucional',
+                          customSubtitle: 'Escanear con la app institucional',
+                          isModalView: true,
+                        ),
+                      );
+                    },
+                  ),
+                _buildRoleQrTile(
+                  title: 'Admin de Eventos',
+                  subtitle: 'Gestión y creación completa de eventos',
+                  icon: Icons.event_available_rounded,
+                  color: const Color(0xFF3B82F6),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    Navigator.of(context).push(
+                      QrDisplayScreen.route(
+                        mode: QrMode.roleAssignment,
+                        targetRole: 'ADMIN_EVENTO',
+                        customTitle: 'Admin de Eventos',
+                        customSubtitle: 'Escanear con la app institucional',
+                        isModalView: true,
+                      ),
+                    );
+                  },
+                ),
+                _buildRoleQrTile(
+                  title: 'Gestor de Eventos',
+                  subtitle: 'Control y toma de asistencia en eventos',
+                  icon: Icons.qr_code_scanner_rounded,
+                  color: const Color(0xFF06B6D4),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    Navigator.of(context).push(
+                      QrDisplayScreen.route(
+                        mode: QrMode.roleAssignment,
+                        targetRole: 'GESTOR_EVENTO',
+                        customTitle: 'Gestor de Eventos',
+                        customSubtitle: 'Escanear con la app institucional',
+                        isModalView: true,
+                      ),
+                    );
+                  },
+                ),
+                _buildRoleQrTile(
+                  title: 'Supervisor de Asistencia',
+                  subtitle: 'Supervisión de jornadas y marcaciones',
+                  icon: Icons.verified_user_rounded,
+                  color: const Color(0xFF8B5CF6),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    Navigator.of(context).push(
+                      QrDisplayScreen.route(
+                        mode: QrMode.supervisorAssignment,
+                        customTitle: 'Supervisor de Asistencia',
+                        customSubtitle: 'Escanear con la app institucional',
+                        availableSlots: _availableSlots,
+                        maxSupervisors: _maxSupervisors,
+                        isModalView: true,
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildRoleQrTile({
     required String title,
     required String subtitle,
-    required ScheduleType type,
-    required bool isSelected,
-    required bool isDark,
+    required IconData icon,
+    required Color color,
     required VoidCallback onTap,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? (isDark ? const Color(0xFF14532D).withValues(alpha: 0.4) : const Color(0xFFDCFCE7))
-              : (isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC)),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected
-                ? const Color(0xFF2D5E2A)
-                : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-            width: isSelected ? 1.8 : 1.0,
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: color.withValues(alpha: 0.3)),
+              color: color.withValues(alpha: 0.05),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, color: color, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+                      const SizedBox(height: 2),
+                      Text(subtitle, style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Color(0xFF94A3B8)),
+              ],
+            ),
           ),
         ),
-        child: Row(
-          children: [
-            Icon(
-              isSelected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
-              color: isSelected ? const Color(0xFF2D5E2A) : const Color(0xFF94A3B8),
-              size: 20,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+      ),
+    );
+  }
+
+  void _openScheduleDialog(UserModel user) {
+    final currentSchedule = ScheduleService.getSchedule(user.id, user: user);
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      enableDrag: true,
+      isDismissible: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => _ScheduleBottomSheet(
+        user: user,
+        initialSchedule: currentSchedule,
+        onSave: (updatedSchedule, tolLimitFormatted) async {
+          final messenger = ScaffoldMessenger.of(context);
+          await ScheduleService.saveSchedule(updatedSchedule);
+
+          if (sheetCtx.mounted) {
+            Navigator.of(sheetCtx).pop();
+          }
+          if (mounted) {
+            messenger.showSnackBar(
+              SnackBar(
+                content: Row(
+                  children: [
+                    const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Horario actualizado para ${user.fullName} (Límite: $tolLimitFormatted)',
+                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      ),
                     ),
-                  ),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
+                backgroundColor: const Color(0xFF15803D),
+                behavior: SnackBarBehavior.floating,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
-            ),
-          ],
-        ),
+            );
+          }
+        },
       ),
     );
   }
@@ -878,12 +900,6 @@ class _SupervisorsTabState extends State<SupervisorsTab> {
           isAdmin ? 'Gestión de Personal y Horarios' : 'Control de Horarios de Personal',
           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: _loadData,
-          ),
-        ],
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -898,161 +914,71 @@ class _SupervisorsTabState extends State<SupervisorsTab> {
                         const SizedBox(height: 12),
                         Text(_errorMessage!, textAlign: TextAlign.center),
                         const SizedBox(height: 16),
-                        ElevatedButton(onPressed: _loadData, child: const Text('Reintentar')),
+                        ElevatedButton(onPressed: () => _loadData(resetSearch: true), child: const Text('Reintentar')),
                       ],
                     ),
                   ),
                 )
               : RefreshIndicator(
-                  onRefresh: _loadData,
+                  onRefresh: () => _loadData(resetSearch: true),
                   child: Responsive.constrained(
                     context,
                     maxTabletWidth: 860,
                     child: ListView(
                     padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
                     children: [
-                      // Tarjeta de Cupos de Supervisores (SOLO ADMIN)
+                      // Botón Designar Roles con QR (SOLO ADMIN)
                       if (isAdmin) ...[
-                        Container(
-                          padding: const EdgeInsets.all(18),
-                          decoration: BoxDecoration(
-                            color: ThemeService.cardBg(context),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: ThemeService.cardBorder(context),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF0D9488),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              elevation: 0,
                             ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
-                                blurRadius: 10,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.all(10),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFF9333EA).withValues(alpha: 0.12),
-                                          borderRadius: BorderRadius.circular(12),
-                                        ),
-                                        child: const Icon(Icons.shield_rounded, color: Color(0xFF9333EA), size: 24),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          const Text(
-                                            'Cupos de Supervisores',
-                                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                                          ),
-                                          Text(
-                                            'Disponibles: $_availableSlots de $_maxSupervisors',
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                    decoration: BoxDecoration(
-                                      color: _availableSlots > 0 ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2),
-                                      borderRadius: BorderRadius.circular(20),
-                                    ),
-                                    child: Text(
-                                      '$_activeSupervisorsCount / $_maxSupervisors',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: _availableSlots > 0 ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 14),
-                              SizedBox(
-                                width: double.infinity,
-                                child: ElevatedButton.icon(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFF9333EA),
-                                    foregroundColor: Colors.white,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                    padding: const EdgeInsets.symmetric(vertical: 12),
-                                  ),
-                                  icon: const Icon(Icons.qr_code_rounded, size: 20),
-                                  label: const Text(
-                                    'Designar Nuevo Supervisor con QR',
-                                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                                  ),
-                                  onPressed: _availableSlots > 0
-                                      ? () {
-                                          Navigator.of(context).push(
-                                            MaterialPageRoute(
-                                              builder: (_) => const QrDisplayScreen(mode: QrMode.supervisorAssignment),
-                                            ),
-                                          );
-                                        }
-                                      : null,
-                                ),
-                              ),
-                            ],
+                            icon: const Icon(Icons.qr_code_scanner_rounded, size: 20),
+                            label: const Text(
+                              'Designar Roles con QR',
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                            ),
+                            onPressed: _showDesignateQrModal,
                           ),
                         ),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 16),
                       ],
 
                       // Barra de Búsqueda de Personal
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: ThemeService.cardBg(context),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: ThemeService.cardBorder(context)),
-                              ),
-                              child: TextField(
-                                onChanged: (val) => setState(() => _searchQuery = val.trim()),
-                                style: TextStyle(fontSize: 14, color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                                decoration: InputDecoration(
-                                  hintText: 'Buscar personal por nombre o correo...',
-                                  hintStyle: TextStyle(fontSize: 13, color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8)),
-                                  prefixIcon: Icon(Icons.search_rounded, size: 20, color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8)),
-                                  border: InputBorder.none,
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                                ),
-                              ),
-                            ),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: ThemeService.cardBg(context),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: ThemeService.cardBorder(context)),
+                        ),
+                        child: TextField(
+                          controller: _searchController,
+                          onChanged: (val) => setState(() => _searchQuery = val.trim()),
+                          style: TextStyle(fontSize: 14, color: isDark ? Colors.white : const Color(0xFF0F172A)),
+                          decoration: InputDecoration(
+                            hintText: 'Buscar personal por nombre, DNI o correo...',
+                            hintStyle: TextStyle(fontSize: 13, color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8)),
+                            prefixIcon: Icon(Icons.search_rounded, size: 20, color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8)),
+                            suffixIcon: _searchQuery.isNotEmpty
+                                ? IconButton(
+                                    icon: Icon(Icons.close_rounded, size: 18, color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+                                    tooltip: 'Limpiar búsqueda',
+                                    onPressed: () {
+                                      _searchController.clear();
+                                      setState(() => _searchQuery = '');
+                                    },
+                                  )
+                                : null,
+                            border: InputBorder.none,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                           ),
-                          if (isAdmin) ...[
-                            const SizedBox(width: 8),
-                            InkWell(
-                              borderRadius: BorderRadius.circular(14),
-                              onTap: _showDirectDeleteDialog,
-                              child: Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFEF4444).withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.25)),
-                                ),
-                                child: const Icon(Icons.person_remove_rounded, color: Color(0xFFEF4444), size: 22),
-                              ),
-                            ),
-                          ],
-                        ],
+                        ),
                       ),
 
                       const SizedBox(height: 18),
@@ -1161,10 +1087,10 @@ class _SupervisorsTabState extends State<SupervisorsTab> {
                                                       maxLines: 1,
                                                       overflow: TextOverflow.ellipsis,
                                                     ),
-                                                    if (u.office.isNotEmpty || u.area.isNotEmpty) ...[
+                                                    if (u.office.isNotEmpty) ...[
                                                       const SizedBox(height: 2),
                                                       Text(
-                                                        [if (u.office.isNotEmpty) u.office, if (u.area.isNotEmpty) u.area].join(' • '),
+                                                        u.office,
                                                         style: const TextStyle(
                                                           fontSize: 11,
                                                           color: Color(0xFF2D5E2A),
@@ -1268,6 +1194,713 @@ class _SupervisorsTabState extends State<SupervisorsTab> {
                   ),
                 ),
               ),
+    );
+  }
+}
+
+class _ScheduleBottomSheet extends StatefulWidget {
+  final UserModel user;
+  final ScheduleModel initialSchedule;
+  final Future<void> Function(ScheduleModel updatedSchedule, String tolLimitFormatted) onSave;
+
+  const _ScheduleBottomSheet({
+    required this.user,
+    required this.initialSchedule,
+    required this.onSave,
+  });
+
+  @override
+  State<_ScheduleBottomSheet> createState() => _ScheduleBottomSheetState();
+}
+
+class _ScheduleBottomSheetState extends State<_ScheduleBottomSheet> {
+  late ScheduleType _selectedType;
+  late int _checkInH;
+  late int _checkInM;
+  late int _checkOutH;
+  late int _checkOutM;
+  late int _tolerance;
+  bool _isSaving = false;
+
+  late final TextEditingController _inController;
+  late final TextEditingController _outController;
+  late final FocusNode _inFocus;
+  late final FocusNode _outFocus;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedType = widget.initialSchedule.type;
+    _checkInH = widget.initialSchedule.type == ScheduleType.personalizado
+        ? ScheduleModel.normalizeHour(widget.initialSchedule.checkInHour, isCheckOut: false)
+        : widget.initialSchedule.checkInHour;
+    _checkInM = widget.initialSchedule.checkInMinute;
+    _checkOutH = widget.initialSchedule.type == ScheduleType.personalizado
+        ? ScheduleModel.normalizeHour(widget.initialSchedule.checkOutHour, isCheckOut: true)
+        : widget.initialSchedule.checkOutHour;
+    _checkOutM = widget.initialSchedule.checkOutMinute;
+    _tolerance = widget.initialSchedule.toleranceMinutes;
+
+    final inH12 = _checkInH % 12 == 0 ? 12 : _checkInH % 12;
+    final outH12 = _checkOutH % 12 == 0 ? 12 : _checkOutH % 12;
+
+    _inController = TextEditingController(
+      text: '${inH12.toString().padLeft(2, '0')}:${_checkInM.toString().padLeft(2, '0')}',
+    );
+    _outController = TextEditingController(
+      text: '${outH12.toString().padLeft(2, '0')}:${_checkOutM.toString().padLeft(2, '0')}',
+    );
+    _inFocus = FocusNode();
+    _outFocus = FocusNode();
+  }
+
+  void _formatInController() {
+    final inH12 = _checkInH % 12 == 0 ? 12 : _checkInH % 12;
+    _inController.text = '${inH12.toString().padLeft(2, '0')}:${_checkInM.toString().padLeft(2, '0')}';
+  }
+
+  void _formatOutController() {
+    final outH12 = _checkOutH % 12 == 0 ? 12 : _checkOutH % 12;
+    _outController.text = '${outH12.toString().padLeft(2, '0')}:${_checkOutM.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  void dispose() {
+    _inController.dispose();
+    _outController.dispose();
+    _inFocus.dispose();
+    _outFocus.dispose();
+    super.dispose();
+  }
+
+  void _applyTimeInput({
+    required String raw,
+    required bool isPm,
+    required Function(int h, int m) onParsed,
+  }) {
+    final clean = raw.trim();
+    if (clean.isEmpty) return;
+
+    int hour = 0;
+    int minute = 0;
+
+    if (clean.contains(':')) {
+      final parts = clean.split(':');
+      hour = int.tryParse(parts[0].trim()) ?? 0;
+      if (parts.length > 1 && parts[1].trim().isNotEmpty) {
+        minute = int.tryParse(parts[1].trim()) ?? 0;
+      }
+    } else if (clean.length == 3) {
+      hour = int.tryParse(clean.substring(0, 1)) ?? 0;
+      minute = int.tryParse(clean.substring(1)) ?? 0;
+    } else if (clean.length >= 4) {
+      hour = int.tryParse(clean.substring(0, 2)) ?? 0;
+      minute = int.tryParse(clean.substring(2)) ?? 0;
+    } else {
+      hour = int.tryParse(clean) ?? 0;
+      minute = 0;
+    }
+
+    if (hour >= 13) {
+      if (!isPm) {
+        hour = hour % 12;
+      }
+    } else if (hour == 12) {
+      if (!isPm) {
+        hour = 0;
+      } else {
+        hour = 12;
+      }
+    } else {
+      if (isPm) {
+        hour += 12;
+      }
+    }
+
+    minute = minute.clamp(0, 59);
+    hour = hour.clamp(0, 23);
+
+    onParsed(hour, minute);
+  }
+
+  void _updatePreset(ScheduleType type) {
+    final def = ScheduleModel.defaultForType(userId: widget.user.id, type: type);
+    setState(() {
+      _selectedType = type;
+      _checkInH = def.checkInHour;
+      _checkInM = def.checkInMinute;
+      _checkOutH = def.checkOutHour;
+      _checkOutM = def.checkOutMinute;
+      _tolerance = def.toleranceMinutes;
+      final inH12 = _checkInH % 12 == 0 ? 12 : _checkInH % 12;
+      final outH12 = _checkOutH % 12 == 0 ? 12 : _checkOutH % 12;
+      _inController.text = '${inH12.toString().padLeft(2, '0')}:${_checkInM.toString().padLeft(2, '0')}';
+      _outController.text = '${outH12.toString().padLeft(2, '0')}:${_checkOutM.toString().padLeft(2, '0')}';
+    });
+  }
+
+  Widget _buildPresetTile({
+    required String title,
+    required String subtitle,
+    required ScheduleType type,
+    required bool isSelected,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? (isDark ? const Color(0xFF14532D).withValues(alpha: 0.4) : const Color(0xFFDCFCE7))
+              : (isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC)),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected
+                ? const Color(0xFF2D5E2A)
+                : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+            width: isSelected ? 1.8 : 1.0,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              isSelected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+              color: isSelected ? const Color(0xFF2D5E2A) : const Color(0xFF94A3B8),
+              size: 20,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAmPmChip({
+    required String label,
+    required bool isSelected,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? const Color(0xFF2D5E2A)
+              : (isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0)),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+            color: isSelected
+                ? Colors.white
+                : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = ThemeService.primaryColor(context);
+    final cardBg = ThemeService.cardBg(context);
+
+    // Cálculo del límite de puntualidad en tiempo real
+    final effectiveInH = (_checkInH >= 1 && _checkInH <= 6) ? _checkInH + 12 : _checkInH;
+    final totalTolMins = effectiveInH * 60 + _checkInM + _tolerance;
+    final tolH12 = ((totalTolMins ~/ 60) % 12 == 0) ? 12 : ((totalTolMins ~/ 60) % 12);
+    final tolPeriod = ((totalTolMins ~/ 60) % 24) >= 12 ? 'PM' : 'AM';
+    final tolMStr = (totalTolMins % 60).toString().padLeft(2, '0');
+    final tolLimitFormatted = '${tolH12.toString().padLeft(2, '0')}:$tolMStr $tolPeriod';
+
+    return Container(
+      padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(context).viewInsets.bottom + 24),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Barra de agarre
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF475569) : const Color(0xFFCBD5E1),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF2D5E2A).withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.access_time_filled_rounded, color: Color(0xFF2D5E2A), size: 24),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Asignar Horario y Turno',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                        ),
+                      ),
+                      Text(
+                        widget.user.fullName,
+                        style: const TextStyle(fontSize: 13, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+
+            // Sección Modalidad y Turno
+            Text(
+              'MODALIDAD Y TURNO LABORAL',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.6,
+                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            // Lista de opciones preestablecidas
+            _buildPresetTile(
+              title: 'Horario Institucional Regular',
+              subtitle: 'Entrada 08:00 AM (Tolerancia hasta 08:30 AM) • Salida 05:00 PM',
+              type: ScheduleType.institucional,
+              isSelected: _selectedType == ScheduleType.institucional,
+              isDark: isDark,
+              onTap: () => _updatePreset(ScheduleType.institucional),
+            ),
+            const SizedBox(height: 8),
+            _buildPresetTile(
+              title: 'Horario Personalizado',
+              subtitle: 'Ajustar horas de entrada y salida libremente con AM/PM exacto',
+              type: ScheduleType.personalizado,
+              isSelected: _selectedType == ScheduleType.personalizado,
+              isDark: isDark,
+              onTap: () => _updatePreset(ScheduleType.personalizado),
+            ),
+
+            if (_selectedType == ScheduleType.personalizado) ...[
+              const SizedBox(height: 18),
+
+              // Visualización y selección manual de horas con controles AM/PM
+              Row(
+                children: [
+                  // Tarjeta Hora Entrada
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: const Color(0xFF16A34A).withValues(alpha: 0.5),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Hora Entrada',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              const Icon(Icons.login_rounded, size: 18, color: Color(0xFF16A34A)),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: TextField(
+                                  controller: _inController,
+                                  focusNode: _inFocus,
+                                  keyboardType: TextInputType.datetime,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.allow(RegExp(r'[0-9:]')),
+                                    LengthLimitingTextInputFormatter(5),
+                                  ],
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                  ),
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    contentPadding: const EdgeInsets.symmetric(vertical: 2),
+                                    border: InputBorder.none,
+                                    hintText: '08:00',
+                                    hintStyle: TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w800,
+                                      color: (isDark ? Colors.white : const Color(0xFF0F172A)).withValues(alpha: 0.3),
+                                    ),
+                                  ),
+                                  onTap: () {
+                                    _inController.clear();
+                                  },
+                                  onChanged: (val) {
+                                    _applyTimeInput(
+                                      raw: val,
+                                      isPm: _checkInH >= 12,
+                                      onParsed: (h, m) {
+                                        setState(() {
+                                          _checkInH = h;
+                                          _checkInM = m;
+                                          _selectedType = ScheduleType.personalizado;
+                                        });
+                                      },
+                                    );
+                                  },
+                                  onEditingComplete: () {
+                                    _inFocus.unfocus();
+                                    _formatInController();
+                                    if (mounted) setState(() {});
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          // Selector AM / PM explícito
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _buildAmPmChip(
+                                  label: 'AM',
+                                  isSelected: _checkInH < 12,
+                                  isDark: isDark,
+                                  onTap: () {
+                                    if (_checkInH >= 12) {
+                                      setState(() {
+                                        _checkInH -= 12;
+                                        _selectedType = ScheduleType.personalizado;
+                                        final inH12 = _checkInH % 12 == 0 ? 12 : _checkInH % 12;
+                                        _inController.text = '${inH12.toString().padLeft(2, '0')}:${_checkInM.toString().padLeft(2, '0')}';
+                                      });
+                                    }
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: _buildAmPmChip(
+                                  label: 'PM',
+                                  isSelected: _checkInH >= 12,
+                                  isDark: isDark,
+                                  onTap: () {
+                                    if (_checkInH < 12) {
+                                      setState(() {
+                                        _checkInH += 12;
+                                        _selectedType = ScheduleType.personalizado;
+                                        final inH12 = _checkInH % 12 == 0 ? 12 : _checkInH % 12;
+                                        _inController.text = '${inH12.toString().padLeft(2, '0')}:${_checkInM.toString().padLeft(2, '0')}';
+                                      });
+                                    }
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  // Tarjeta Hora Salida
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: const Color(0xFFD97706).withValues(alpha: 0.5),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Hora Salida',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              const Icon(Icons.logout_rounded, size: 18, color: Color(0xFFD97706)),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: TextField(
+                                  controller: _outController,
+                                  focusNode: _outFocus,
+                                  keyboardType: TextInputType.datetime,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.allow(RegExp(r'[0-9:]')),
+                                    LengthLimitingTextInputFormatter(5),
+                                  ],
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                  ),
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    contentPadding: const EdgeInsets.symmetric(vertical: 2),
+                                    border: InputBorder.none,
+                                    hintText: '05:00',
+                                    hintStyle: TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w800,
+                                      color: (isDark ? Colors.white : const Color(0xFF0F172A)).withValues(alpha: 0.3),
+                                    ),
+                                  ),
+                                  onTap: () {
+                                    _outController.clear();
+                                  },
+                                  onChanged: (val) {
+                                    _applyTimeInput(
+                                      raw: val,
+                                      isPm: _checkOutH >= 12,
+                                      onParsed: (h, m) {
+                                        setState(() {
+                                          _checkOutH = h;
+                                          _checkOutM = m;
+                                          _selectedType = ScheduleType.personalizado;
+                                        });
+                                      },
+                                    );
+                                  },
+                                  onEditingComplete: () {
+                                    _outFocus.unfocus();
+                                    _formatOutController();
+                                    if (mounted) setState(() {});
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          // Selector AM / PM explícito
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _buildAmPmChip(
+                                  label: 'AM',
+                                  isSelected: _checkOutH < 12,
+                                  isDark: isDark,
+                                  onTap: () {
+                                    if (_checkOutH >= 12) {
+                                      setState(() {
+                                        _checkOutH -= 12;
+                                        _selectedType = ScheduleType.personalizado;
+                                        final outH12 = _checkOutH % 12 == 0 ? 12 : _checkOutH % 12;
+                                        _outController.text = '${outH12.toString().padLeft(2, '0')}:${_checkOutM.toString().padLeft(2, '0')}';
+                                      });
+                                    }
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: _buildAmPmChip(
+                                  label: 'PM',
+                                  isSelected: _checkOutH >= 12,
+                                  isDark: isDark,
+                                  onTap: () {
+                                    if (_checkOutH < 12) {
+                                      setState(() {
+                                        _checkOutH += 12;
+                                        _selectedType = ScheduleType.personalizado;
+                                        final outH12 = _checkOutH % 12 == 0 ? 12 : _checkOutH % 12;
+                                        _outController.text = '${outH12.toString().padLeft(2, '0')}:${_checkOutM.toString().padLeft(2, '0')}';
+                                      });
+                                    }
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 16),
+
+              // Tolerancia de Ingreso con indicador en tiempo real
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Tolerancia de ingreso:',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Límite puntual: $tolLimitFormatted',
+                        style: const TextStyle(fontSize: 11.5, color: Color(0xFF16A34A), fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF2D5E2A).withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '+$_tolerance min',
+                      style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF2D5E2A), fontSize: 13),
+                    ),
+                  ),
+                ],
+              ),
+              Slider(
+                value: _tolerance.toDouble().clamp(0.0, 60.0),
+                min: 0,
+                max: 60,
+                divisions: 12,
+                activeColor: primary,
+                onChanged: (val) {
+                  setState(() => _tolerance = val.toInt());
+                },
+              ),
+            ],
+
+            const SizedBox(height: 14),
+
+            // Botón de Confirmación
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: primary,
+                  foregroundColor: ThemeService.onColor(primary),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  elevation: 0,
+                ),
+                onPressed: _isSaving
+                    ? null
+                    : () async {
+                        setState(() => _isSaving = true);
+                        try {
+                          if (_inController.text.trim().isNotEmpty) {
+                            _applyTimeInput(
+                              raw: _inController.text,
+                              isPm: _checkInH >= 12,
+                              onParsed: (h, m) {
+                                _checkInH = h;
+                                _checkInM = m;
+                              },
+                            );
+                          }
+                          if (_outController.text.trim().isNotEmpty) {
+                            _applyTimeInput(
+                              raw: _outController.text,
+                              isPm: _checkOutH >= 12,
+                              onParsed: (h, m) {
+                                _checkOutH = h;
+                                _checkOutM = m;
+                              },
+                            );
+                          }
+
+                          final updatedSchedule = ScheduleModel(
+                            userId: widget.user.id,
+                            type: _selectedType,
+                            checkInHour: _checkInH,
+                            checkInMinute: _checkInM,
+                            checkOutHour: _checkOutH,
+                            checkOutMinute: _checkOutM,
+                            toleranceMinutes: _tolerance,
+                            updatedAt: DateTime.now(),
+                            updatedByName: StorageService.currentUser?.fullName,
+                          );
+
+                          await widget.onSave(updatedSchedule, tolLimitFormatted);
+                        } finally {
+                          if (mounted) setState(() => _isSaving = false);
+                        }
+                      },
+                child: _isSaving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Text(
+                        'Guardar Horario',
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

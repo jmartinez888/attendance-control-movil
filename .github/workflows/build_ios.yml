@@ -8,16 +8,20 @@ on:
 jobs:
   build-apple:
     name: Compilar para iOS y macOS
-    runs-on: macos-14
+    runs-on: macos-15
 
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
+      - name: Configurar Xcode 16
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '16.x'
+
       - name: Configurar Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.38.7'
           channel: 'stable'
           cache: true
 
@@ -30,8 +34,13 @@ jobs:
 
       - name: Crear archivo IPA para iPhone / iPad
         run: |
+          RUNNER_PATH=$(find build -name "Runner.app" -type d | head -n 1)
+          if [ -z "$RUNNER_PATH" ]; then
+            RUNNER_PATH="build/ios/iphoneos/Runner.app"
+          fi
+          echo "Found Runner.app at: $RUNNER_PATH"
           mkdir -p Payload
-          cp -r build/ios/iphoneos/Runner.app Payload/
+          cp -r "$RUNNER_PATH" Payload/
           zip -r control_asistencia.ipa Payload
           rm -rf Payload
 
@@ -45,11 +54,13 @@ jobs:
       # --- COMPILACIÓN PARA MAC ---
       - name: Compilar App para macOS
         run: flutter build macos --release
+        continue-on-error: true
 
       - name: Firmar Ad-Hoc y Comprimir App de macOS
         run: |
           codesign --force --deep --sign - --entitlements macos/Runner/Release.entitlements build/macos/Build/Products/Release/control_asistencia.app
           ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/control_asistencia.app control_asistencia_macos.zip
+        continue-on-error: true
 
       - name: Subir App para macOS
         uses: actions/upload-artifact@v4

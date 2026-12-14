@@ -1,18 +1,33 @@
 // ignore_for_file: constant_identifier_names
 
 enum UserRole {
+  SUPERADMIN,
   ADMIN,
+  ADMIN_EVENTO,
+  GESTOR_EVENTO,
   SUPERVISOR,
   USER;
 
   static UserRole fromString(String? role) {
     switch (role?.toUpperCase()) {
+      case 'SUPERADMIN':
+        return UserRole.SUPERADMIN;
       case 'ADMIN':
+      case 'ADMIN_IIAP':
         return UserRole.ADMIN;
+      case 'ADMIN_EVENTO':
+      case 'ADMIN_UO':
+      case 'ADMIN_E':
+        return UserRole.ADMIN_EVENTO;
+      case 'GESTOR_EVENTO':
+      case 'GESTOR_UO':
+      case 'GESTOR_E':
+        return UserRole.GESTOR_EVENTO;
       case 'SUPERVISOR':
         return UserRole.SUPERVISOR;
       case 'USER':
       case 'EMPLOYEE':
+      case 'PARTICIPANTE':
       default:
         return UserRole.USER;
     }
@@ -20,12 +35,18 @@ enum UserRole {
 
   String get displayName {
     switch (this) {
+      case UserRole.SUPERADMIN:
+        return 'Super Admin';
       case UserRole.ADMIN:
-        return 'Admin';
+        return 'Admin IIAP';
+      case UserRole.ADMIN_EVENTO:
+        return 'Admin Evento / UO';
+      case UserRole.GESTOR_EVENTO:
+        return 'Gestor Evento / UO';
       case UserRole.SUPERVISOR:
         return 'Supervisor';
       case UserRole.USER:
-        return 'User';
+        return 'Usuario';
     }
   }
 }
@@ -36,9 +57,13 @@ class UserModel {
   final String fullName;
   final UserRole role;
   final String? position;
-  final String? department;
+  final String? officeLocation;
+  final String? workModality;
+  final String? appTheme;
+  final String? appThemeMode;
   final String? documentNumber;
   final String? phoneNumber;
+  final String? gender;
   final String? photoUrl;
   final bool isVerified;
   final bool isActive;
@@ -47,6 +72,7 @@ class UserModel {
   final String? customCheckIn;
   final String? customCheckOut;
   final int customToleranceMinutes;
+  final String? primaryDeviceId;
 
   UserModel({
     required this.id,
@@ -54,9 +80,13 @@ class UserModel {
     required this.fullName,
     required this.role,
     this.position,
-    this.department,
+    this.officeLocation,
+    this.workModality,
+    this.appTheme,
+    this.appThemeMode,
     this.documentNumber,
     this.phoneNumber,
+    this.gender,
     this.photoUrl,
     this.isVerified = true,
     this.isActive = true,
@@ -65,12 +95,19 @@ class UserModel {
     this.customCheckIn,
     this.customCheckOut,
     this.customToleranceMinutes = 30,
+    this.primaryDeviceId,
   });
 
-  bool get isAdmin => role == UserRole.ADMIN;
+  bool get isSuperAdmin => role == UserRole.SUPERADMIN;
+  bool get isAdmin => role == UserRole.ADMIN || role == UserRole.SUPERADMIN;
+  bool get isAdminEvento => role == UserRole.ADMIN_EVENTO || isAdmin;
+  bool get isGestorEvento => role == UserRole.GESTOR_EVENTO || isAdminEvento;
   bool get isSupervisor => role == UserRole.SUPERVISOR;
-  bool get canManageAttendanceQr => isAdmin || isSupervisor;
-
+  bool get canManageAttendanceQr =>
+      isAdmin || isSupervisor || role == UserRole.ADMIN_EVENTO || role == UserRole.GESTOR_EVENTO;
+  bool get canEditAttendance => isAdmin || isSupervisor;
+  bool get canManageEvents =>
+      isAdmin || role == UserRole.ADMIN_EVENTO || role == UserRole.GESTOR_EVENTO;
   /// Oficina asignada al usuario (vacía por defecto si no ha sido configurada)
   String get office {
     if (position == null ||
@@ -82,23 +119,9 @@ class UserModel {
     return position!.trim();
   }
 
-  /// Área asignada al usuario (vacía por defecto si no ha sido configurada)
-  String get area {
-    if (department == null ||
-        department!.trim().isEmpty ||
-        department == 'Área General' ||
-        department == 'IIAP Central') {
-      return '';
-    }
-    return department!.trim();
-  }
-
   factory UserModel.fromJson(Map<String, dynamic> json) {
     final rawPos = json['position']?.toString();
-    final rawDept = json['department']?.toString();
-    // Por defecto vienen vacíos, omitiendo textos genéricos previos del backend
     final cleanPos = (rawPos == 'Personal de la Institución' || rawPos == 'Sin cargo asignado') ? null : rawPos;
-    final cleanDept = (rawDept == 'Área General' || rawDept == 'IIAP Central') ? null : rawDept;
 
     final rawFullName = json['full_name']?.toString() ?? '';
     final UserRole effectiveRole = UserRole.fromString(json['role']?.toString());
@@ -109,10 +132,27 @@ class UserModel {
       fullName: rawFullName,
       role: effectiveRole,
       position: cleanPos,
-      department: cleanDept,
+      officeLocation: (json['office_location'] ?? json['officeLocation'])?.toString().trim().isNotEmpty == true
+          ? (json['office_location'] ?? json['officeLocation']).toString().trim()
+          : null,
+      workModality: (json['work_modality'] ?? json['workModality'])?.toString().trim().isNotEmpty == true
+          ? (json['work_modality'] ?? json['workModality']).toString().trim()
+          : null,
+      appTheme: (json['app_theme'] ?? json['appTheme'])?.toString().trim().isNotEmpty == true
+          ? (json['app_theme'] ?? json['appTheme']).toString().trim().toLowerCase()
+          : null,
+      appThemeMode: (json['app_theme_mode'] ?? json['appThemeMode'])?.toString().trim().isNotEmpty == true
+          ? (json['app_theme_mode'] ?? json['appThemeMode']).toString().trim().toLowerCase()
+          : null,
       documentNumber: json['document_number']?.toString(),
       phoneNumber: json['phone_number']?.toString(),
-      photoUrl: json['photo_url']?.toString(),
+      gender: json['gender']?.toString().toUpperCase(),
+      photoUrl: json['photo_url']?.toString() ??
+          json['photoUrl']?.toString() ??
+          json['photo']?.toString() ??
+          json['user_photo']?.toString() ??
+          json['avatar_url']?.toString() ??
+          json['profile_photo']?.toString(),
       isVerified: json['is_verified'] == true,
       isActive: json['is_active'] != false,
       createdAt: json['created_at'] != null ? DateTime.tryParse(json['created_at'].toString()) : null,
@@ -120,6 +160,7 @@ class UserModel {
       customCheckIn: json['custom_check_in']?.toString() ?? '08:00',
       customCheckOut: json['custom_check_out']?.toString() ?? '17:00',
       customToleranceMinutes: (json['custom_tolerance_minutes'] as num?)?.toInt() ?? 30,
+      primaryDeviceId: json['primary_device_id']?.toString() ?? json['primaryDeviceId']?.toString(),
     );
   }
 
@@ -130,9 +171,13 @@ class UserModel {
       'full_name': fullName,
       'role': role.name,
       'position': position,
-      'department': department,
+      if (officeLocation != null) 'office_location': officeLocation,
+      if (workModality != null) 'work_modality': workModality,
+      if (appTheme != null) 'app_theme': appTheme,
+      if (appThemeMode != null) 'app_theme_mode': appThemeMode,
       'document_number': documentNumber,
       'phone_number': phoneNumber,
+      'gender': gender,
       'photo_url': photoUrl,
       'is_verified': isVerified,
       'is_active': isActive,
@@ -141,6 +186,7 @@ class UserModel {
       'custom_check_in': customCheckIn,
       'custom_check_out': customCheckOut,
       'custom_tolerance_minutes': customToleranceMinutes,
+      if (primaryDeviceId != null) 'primary_device_id': primaryDeviceId,
     };
   }
 
@@ -150,9 +196,13 @@ class UserModel {
     String? fullName,
     UserRole? role,
     String? position,
-    String? department,
+    String? officeLocation,
+    String? workModality,
+    String? appTheme,
+    String? appThemeMode,
     String? documentNumber,
     String? phoneNumber,
+    String? gender,
     String? photoUrl,
     bool? isVerified,
     bool? isActive,
@@ -161,6 +211,7 @@ class UserModel {
     String? customCheckIn,
     String? customCheckOut,
     int? customToleranceMinutes,
+    String? primaryDeviceId,
   }) {
     return UserModel(
       id: id ?? this.id,
@@ -168,9 +219,13 @@ class UserModel {
       fullName: fullName ?? this.fullName,
       role: role ?? this.role,
       position: position ?? this.position,
-      department: department ?? this.department,
+      officeLocation: officeLocation ?? this.officeLocation,
+      workModality: workModality ?? this.workModality,
+      appTheme: appTheme ?? this.appTheme,
+      appThemeMode: appThemeMode ?? this.appThemeMode,
       documentNumber: documentNumber ?? this.documentNumber,
       phoneNumber: phoneNumber ?? this.phoneNumber,
+      gender: gender ?? this.gender,
       photoUrl: photoUrl ?? this.photoUrl,
       isVerified: isVerified ?? this.isVerified,
       isActive: isActive ?? this.isActive,
@@ -179,6 +234,7 @@ class UserModel {
       customCheckIn: customCheckIn ?? this.customCheckIn,
       customCheckOut: customCheckOut ?? this.customCheckOut,
       customToleranceMinutes: customToleranceMinutes ?? this.customToleranceMinutes,
+      primaryDeviceId: primaryDeviceId ?? this.primaryDeviceId,
     );
   }
 }

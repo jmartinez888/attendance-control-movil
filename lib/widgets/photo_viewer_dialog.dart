@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 class PhotoViewerDialog extends StatefulWidget {
   final String photoUrl;
@@ -102,17 +103,6 @@ class _PhotoViewerDialogState extends State<PhotoViewerDialog> with SingleTicker
     _animationController.forward(from: 0);
   }
 
-  void _resetZoom() {
-    _zoomAnimation = Matrix4Tween(
-      begin: _transformationController.value,
-      end: Matrix4.identity(),
-    ).animate(CurvedAnimation(
-      parent: _animationController,
-      curve: Curves.easeOutCubic,
-    ));
-    _animationController.forward(from: 0);
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -142,28 +132,20 @@ class _PhotoViewerDialogState extends State<PhotoViewerDialog> with SingleTicker
                 scaleEnabled: true,
                 child: Hero(
                   tag: 'profile_photo_${widget.photoUrl}',
-                  child: Image.network(
-                    widget.photoUrl,
+                  child: CachedNetworkImage(
+                    imageUrl: widget.photoUrl,
                     fit: BoxFit.contain,
-                    loadingBuilder: (context, child, loadingProgress) {
-                      if (loadingProgress == null) return child;
-                      final expected = loadingProgress.expectedTotalBytes;
-                      final progress = expected != null
-                          ? loadingProgress.cumulativeBytesLoaded / expected
-                          : null;
-                      return SizedBox(
-                        width: 220,
-                        height: 220,
-                        child: Center(
-                          child: CircularProgressIndicator(
-                            value: progress,
-                            color: Colors.white,
-                            strokeWidth: 3,
-                          ),
+                    placeholder: (context, url) => const SizedBox(
+                      width: 220,
+                      height: 220,
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 3,
                         ),
-                      );
-                    },
-                    errorBuilder: (context, error, stackTrace) {
+                      ),
+                    ),
+                    errorWidget: (context, url, error) {
                       return Container(
                         padding: const EdgeInsets.all(24),
                         decoration: BoxDecoration(
@@ -189,7 +171,7 @@ class _PhotoViewerDialogState extends State<PhotoViewerDialog> with SingleTicker
             ),
           ),
 
-          // Barra Superior (Header con botón de cerrar y nombre)
+          // Barra superior con solo el botón de retroceso.
           SafeArea(
             child: Align(
               alignment: Alignment.topCenter,
@@ -207,110 +189,26 @@ class _PhotoViewerDialogState extends State<PhotoViewerDialog> with SingleTicker
                 ),
                 child: Row(
                   children: [
-                    // Botón cerrar
                     Material(
-                      color: Colors.transparent,
+                      color: Colors.white.withValues(alpha: 0.15),
+                      shape: const CircleBorder(),
                       child: InkWell(
                         onTap: () => Navigator.of(context).pop(),
-                        borderRadius: BorderRadius.circular(20),
-                        child: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.15),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 22),
+                        customBorder: const CircleBorder(),
+                        child: const SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: Icon(Icons.arrow_back_rounded,
+                              color: Colors.white, size: 24),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 14),
-
-                    // Título y Subtítulo
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.userName,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            widget.subtitle ?? 'Foto de Perfil',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.7),
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // Botón Reset Zoom (si está ampliado)
-                    if (_isZoomed)
-                      IconButton(
-                        tooltip: 'Restablecer zoom',
-                        icon: Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.2),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.zoom_out_map_rounded, color: Colors.white, size: 18),
-                        ),
-                        onPressed: _resetZoom,
-                      ),
                   ],
                 ),
               ),
             ),
           ),
 
-          // Píldora inferior de ayuda interactiva
-          SafeArea(
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 24),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      width: 1,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.pinch_rounded,
-                        color: Colors.white.withValues(alpha: 0.8),
-                        size: 16,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Doble toque o dos dedos para zoom',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.85),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
         ],
       ),
     );

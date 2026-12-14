@@ -235,8 +235,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         const SizedBox(height: 14),
                         Text(
                           _currentStep == 1
-                              ? 'Ingresa tu correo electrónico registrado. Te enviaremos un código de seguridad de 6 dígitos para que puedas definir una nueva contraseña.'
-                              : 'Ingresa el código de 6 dígitos que enviamos a ${_emailController.text} y escribe tu nueva contraseña.',
+                              ? 'Te enviaremos un código de 6 dígitos para restablecer tu acceso.'
+                              : 'Ingresa el código de 6 dígitos enviado a ${_emailController.text} y tu nueva contraseña.',
                           style: TextStyle(
                             fontSize: 13,
                             height: 1.4,
@@ -367,7 +367,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           AppTextField(
             controller: _newPasswordController,
             label: 'Nueva Contraseña',
-            hint: 'Mínimo 6 caracteres',
+            hint: 'Mínimo 8 caracteres',
             prefixIcon: Icons.lock_outline_rounded,
             obscureText: _obscurePassword,
             suffixIcon: IconButton(
@@ -382,8 +382,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               if (value == null || value.isEmpty) {
                 return 'Ingresa tu nueva contraseña';
               }
-              if (value.length < 6) {
-                return 'La contraseña debe tener al menos 6 caracteres';
+              if (value.length < 8) {
+                return 'La contraseña debe tener al menos 8 caracteres';
               }
               return null;
             },

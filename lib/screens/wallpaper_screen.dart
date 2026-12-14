@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../utils/responsive.dart';
 import 'package:image_picker/image_picker.dart';
 import '../services/theme_service.dart';
@@ -20,23 +21,28 @@ class _WallpaperScreenState extends State<WallpaperScreen> {
       setState(() => _isPicking = true);
       final XFile? file = await _picker.pickImage(
         source: source,
-        maxWidth: 1920,
-        maxHeight: 1920,
-        imageQuality: 90,
+        maxWidth: 1440,
+        maxHeight: 1440,
+        imageQuality: 85,
       );
 
       if (file == null) return;
 
-      await WallpaperService.setCustom(file.path);
+      if (mounted) {
+        await WallpaperService.setCustom(file.path, context: context);
+      } else {
+        await WallpaperService.setCustom(file.path);
+      }
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
               SizedBox(width: 10),
-              Text('Fondo personalizado aplicado con éxito.'),
+              Expanded(child: Text('Fondo personalizado aplicado con éxito.')),
             ],
           ),
           backgroundColor: ThemeService.primaryColor(context),
@@ -60,112 +66,121 @@ class _WallpaperScreenState extends State<WallpaperScreen> {
   void _showImageSourceModal() {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         final isDark = Theme.of(ctx).brightness == Brightness.dark;
-        return Container(
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF13111C) : Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border.all(
-              color: ThemeService.cardBorder(ctx),
-              width: 1,
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.85,
             ),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-          child: SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 44,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
+            child: Container(
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF13111C) : Colors.white,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                border: Border.all(
+                  color: ThemeService.cardBorder(ctx),
+                  width: 1,
                 ),
-                const SizedBox(height: 18),
-                Text(
-                  'AÑADIR FONDO DE PANTALLA',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 15,
-                    letterSpacing: 1.2,
-                    fontWeight: FontWeight.bold,
-                    color: ThemeService.primaryColor(ctx),
-                  ),
+              ),
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.grey.withValues(alpha: 0.4),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      'AÑADIR FONDO DE PANTALLA',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 15,
+                        letterSpacing: 1.2,
+                        fontWeight: FontWeight.bold,
+                        color: ThemeService.primaryColor(ctx),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    ListTile(
+                      leading: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: ThemeService.containerColor(ctx),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.camera_alt_rounded,
+                          color: ThemeService.primaryColor(ctx),
+                          size: 22,
+                        ),
+                      ),
+                      title: Text(
+                        'Tomar Foto con la Cámara',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Captura una nueva imagen al instante',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                        ),
+                      ),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _pickCustomImage(ImageSource.camera);
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    ListTile(
+                      leading: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: ThemeService.containerColor(ctx),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.photo_library_rounded,
+                          color: ThemeService.primaryColor(ctx),
+                          size: 22,
+                        ),
+                      ),
+                      title: Text(
+                        'Elegir de la Galería',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Selecciona de tus fotos o descargas',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                        ),
+                      ),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _pickCustomImage(ImageSource.gallery);
+                      },
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 20),
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: ThemeService.containerColor(ctx),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      Icons.camera_alt_rounded,
-                      color: ThemeService.primaryColor(ctx),
-                      size: 22,
-                    ),
-                  ),
-                  title: Text(
-                    'Tomar Foto con la Cámara',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white : const Color(0xFF0F172A),
-                    ),
-                  ),
-                  subtitle: Text(
-                    'Captura una nueva imagen al instante',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                    ),
-                  ),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _pickCustomImage(ImageSource.camera);
-                  },
-                ),
-                const SizedBox(height: 8),
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: ThemeService.containerColor(ctx),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      Icons.photo_library_rounded,
-                      color: ThemeService.primaryColor(ctx),
-                      size: 22,
-                    ),
-                  ),
-                  title: Text(
-                    'Elegir de la Galería',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white : const Color(0xFF0F172A),
-                    ),
-                  ),
-                  subtitle: Text(
-                    'Selecciona de tus fotos o descargas',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                    ),
-                  ),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _pickCustomImage(ImageSource.gallery);
-                  },
-                ),
-              ],
+              ),
             ),
           ),
         );
@@ -202,444 +217,441 @@ class _WallpaperScreenState extends State<WallpaperScreen> {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: isDark
-            ? const Color(0xFF0F1422).withValues(alpha: 0.95)
-            : Colors.white.withValues(alpha: 0.95),
-        elevation: 1,
-        shadowColor: Colors.black.withValues(alpha: 0.2),
+            ? const Color(0xFF0F1422)
+            : const Color(0xFFF6F8F7),
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(
+            height: 1,
+            thickness: 1,
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.08)
+                : const Color(0xFFE2E8F0),
+          ),
+        ),
+        leadingWidth: 62,
         leading: Padding(
-          padding: const EdgeInsets.only(left: 12),
+          padding: const EdgeInsets.only(left: 16),
           child: Center(
-            child: Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: primary.withValues(alpha: 0.45),
-                  width: 1.2,
+            child: InkWell(
+              onTap: () => Navigator.pop(context),
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF1E293B)
+                      : const Color(0xFFECEFED),
+                  shape: BoxShape.circle,
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.3),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: IconButton(
-                icon: Icon(
-                  Icons.arrow_back_ios_new_rounded,
-                  size: 16,
+                child: Icon(
+                  Icons.arrow_back_rounded,
+                  size: 20,
                   color: isDark ? Colors.white : const Color(0xFF0F172A),
                 ),
-                padding: EdgeInsets.zero,
-                tooltip: 'Regresar',
-                onPressed: () => Navigator.pop(context),
               ),
             ),
           ),
         ),
-        title: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          decoration: BoxDecoration(
-            color: isDark
-                ? const Color(0xFF020617).withValues(alpha: 0.85)
-                : const Color(0xFFF1F5F9),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: primary.withValues(alpha: 0.4),
-              width: 1,
-            ),
-          ),
-          child: Text(
-            'FONDO DE PANTALLA',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 2.0,
-              color: isDark ? Colors.white : const Color(0xFF0F172A),
-            ),
+        titleSpacing: 12,
+        title: Text(
+          'Fondos de pantalla',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.2,
+            color: isDark ? Colors.white : const Color(0xFF0F172A),
           ),
         ),
-        centerTitle: true,
+        centerTitle: false,
       ),
       body: ValueListenableBuilder<WallpaperItem>(
         valueListenable: WallpaperService.wallpaperNotifier,
         builder: (context, activeWallpaper, _) {
+          final isCustomSelected = activeWallpaper.type == WallpaperType.custom;
+          final isDefaultSelected = !activeWallpaper.hasWallpaper;
+
           return SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
             child: Responsive.constrained(
               context,
               maxTabletWidth: 900,
               child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // SECCIÓN: CYBER & HACKERS (AMOLED)
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF10B981).withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        Icons.terminal_rounded,
-                        color: Color(0xFF10B981),
-                        size: 16,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'CYBER & HACKERS (AMOLED)',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.5,
-                        color: isDark ? const Color(0xFF34D399) : const Color(0xFF059669),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  height: 310,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: cyberPresets.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 14),
-                    itemBuilder: (context, index) {
-                      final item = cyberPresets[index];
-                      final isSelected = activeWallpaper.id == item.id;
-
-                      return _buildPresetCard(
-                        item: item,
-                        isSelected: isSelected,
-                        primary: primary,
-                        onTap: () => WallpaperService.setPreset(item),
-                      );
-                    },
-                  ),
-                ),
-
-                const SizedBox(height: 28),
-
-                // SECCIÓN: SUPERDEPORTIVOS & MOTOR
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEF4444).withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        Icons.directions_car_filled_rounded,
-                        color: Color(0xFFEF4444),
-                        size: 16,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'SUPERDEPORTIVOS & MOTOR',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.5,
-                        color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  height: 310,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: motorPresets.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 14),
-                    itemBuilder: (context, index) {
-                      final item = motorPresets[index];
-                      final isSelected = activeWallpaper.id == item.id;
-
-                      return _buildPresetCard(
-                        item: item,
-                        isSelected: isSelected,
-                        primary: primary,
-                        onTap: () => WallpaperService.setPreset(item),
-                      );
-                    },
-                  ),
-                ),
-
-                const SizedBox(height: 28),
-
-                // SECCIÓN: FUTURISTA & MECHA
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        Icons.smart_toy_rounded,
-                        color: Color(0xFFF59E0B),
-                        size: 16,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'FUTURISTA & MECHA',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.5,
-                        color: isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  height: 310,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: futuristaPresets.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 14),
-                    itemBuilder: (context, index) {
-                      final item = futuristaPresets[index];
-                      final isSelected = activeWallpaper.id == item.id;
-
-                      return _buildPresetCard(
-                        item: item,
-                        isSelected: isSelected,
-                        primary: primary,
-                        onTap: () => WallpaperService.setPreset(item),
-                      );
-                    },
-                  ),
-                ),
-
-                const SizedBox(height: 28),
-
-                // SECCIÓN: AVENTURA & ÉPICO
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0EA5E9).withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        Icons.sailing_rounded,
-                        color: Color(0xFF0EA5E9),
-                        size: 16,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'AVENTURA & ÉPICO',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.5,
-                        color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  height: 310,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: aventuraPresets.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 14),
-                    itemBuilder: (context, index) {
-                      final item = aventuraPresets[index];
-                      final isSelected = activeWallpaper.id == item.id;
-
-                      return _buildPresetCard(
-                        item: item,
-                        isSelected: isSelected,
-                        primary: primary,
-                        onTap: () => WallpaperService.setPreset(item),
-                      );
-                    },
-                  ),
-                ),
-
-                const SizedBox(height: 28),
-
-                // SECCIÓN: GAMING & ESTILO
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFA855F7).withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        Icons.sports_esports_rounded,
-                        color: Color(0xFFA855F7),
-                        size: 16,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'GAMING & ESTILO',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.5,
-                        color: isDark ? const Color(0xFFC084FC) : const Color(0xFF7E22CE),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  height: 310,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: gamingPresets.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 14),
-                    itemBuilder: (context, index) {
-                      final item = gamingPresets[index];
-                      final isSelected = activeWallpaper.id == item.id;
-
-                      return _buildPresetCard(
-                        item: item,
-                        isSelected: isSelected,
-                        primary: primary,
-                        onTap: () => WallpaperService.setPreset(item),
-                      );
-                    },
-                  ),
-                ),
-
-                const SizedBox(height: 28),
-
-                // SECCIÓN: PERSONALIZAR (Con Expanded para eliminar cualquier desbordamiento de píxeles)
-                Text(
-                  'PERSONALIZAR & SIN FONDO',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.5,
-                    color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // Row con Expanded: CERO desbordamientos en cualquier ancho de pantalla
-                Row(
-                  children: [
-                    // Tarjeta "+ Añade tu fondo de pantalla"
-                    Expanded(
-                      child: _buildAddCustomCard(
-                        isSelected: activeWallpaper.type == WallpaperType.custom,
-                        activeWallpaper: activeWallpaper,
-                        primary: primary,
-                        isDark: isDark,
-                        onTap: _showImageSourceModal,
-                      ),
-                    ),
-
-                    const SizedBox(width: 14),
-
-                    // Tarjeta "Color Sólido / Sin Fondo"
-                    Expanded(
-                      child: _buildDefaultCard(
-                        isSelected: !activeWallpaper.hasWallpaper,
-                        primary: primary,
-                        isDark: isDark,
-                        onTap: () async {
-                          await WallpaperService.clearWallpaper();
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: const Row(
-                                  children: [
-                                    Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-                                    SizedBox(width: 10),
-                                    Text('Restablecido correctamente.'),
-                                  ],
-                                ),
-                                backgroundColor: const Color(0xFF2D5E2A),
-                                behavior: SnackBarBehavior.floating,
-                                duration: const Duration(seconds: 2),
-                              ),
-                            );
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 28),
-
-                // Mensaje informativo
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: ThemeService.cardBg(context),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: ThemeService.cardBorder(context),
-                      width: 1.2,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.1),
-                        blurRadius: 8,
-                      ),
-                    ],
-                  ),
-                  child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // BOTONES SUPERIORES: Añadir fondo & Predeterminado
+                  Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: primary.withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.verified_user_rounded,
-                          color: primary,
-                          size: 20,
+                      Expanded(
+                        child: SizedBox(
+                          height: 46,
+                          child: ElevatedButton.icon(
+                            onPressed: _isPicking ? null : _showImageSourceModal,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: primary,
+                              foregroundColor: ThemeService.onColor(primary),
+                              elevation: 0,
+                              shape: const StadiumBorder(),
+                              side: isCustomSelected
+                                  ? BorderSide(
+                                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                      width: 2,
+                                    )
+                                  : BorderSide.none,
+                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                            ),
+                            icon: _isPicking
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.add_photo_alternate_outlined,
+                                    size: 19,
+                                  ),
+                            label: const Text(
+                              'Añadir fondo',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 14),
+                      const SizedBox(width: 12),
                       Expanded(
-                        child: Text(
-                          'El fondo se proyecta con un velo ambiental inteligente que protege los textos, manteniendo siempre visible la barra de estado superior (hora, batería e internet) y legibilidad al 100%.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.4,
-                            color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
+                        child: SizedBox(
+                          height: 46,
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              await WallpaperService.clearWallpaper();
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: const Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+                                        SizedBox(width: 10),
+                                        Expanded(
+                                          child: Text('Restablecido correctamente.'),
+                                        ),
+                                      ],
+                                    ),
+                                    backgroundColor: primary,
+                                    behavior: SnackBarBehavior.floating,
+                                    duration: const Duration(seconds: 2),
+                                  ),
+                                );
+                              }
+                            },
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: isDefaultSelected
+                                  ? primary.withValues(alpha: isDark ? 0.18 : 0.10)
+                                  : (isDark ? const Color(0xFF131A29) : Colors.white),
+                              foregroundColor: isDark ? Colors.white : const Color(0xFF0F172A),
+                              shape: const StadiumBorder(),
+                              side: BorderSide(
+                                color: isDefaultSelected
+                                    ? primary
+                                    : (isDark
+                                        ? Colors.white.withValues(alpha: 0.16)
+                                        : const Color(0xFFCBD5E1)),
+                                width: isDefaultSelected ? 1.8 : 1.2,
+                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                            ),
+                            icon: Icon(
+                              Icons.invert_colors_off_outlined,
+                              size: 18,
+                              color: isDefaultSelected
+                                  ? primary
+                                  : (isDark ? Colors.white70 : const Color(0xFF334155)),
+                            ),
+                            label: const Text(
+                              'Predeterminado',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ],
                   ),
-                ),
 
-                const SizedBox(height: 36),
-              ],
+                  const SizedBox(height: 22),
+
+                  // SECCIÓN: CYBER & HACKERS (AMOLED)
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF10B981).withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(
+                          Icons.terminal_rounded,
+                          color: Color(0xFF10B981),
+                          size: 16,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'CYBER & HACKERS (AMOLED)',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1.5,
+                          color: isDark ? const Color(0xFF34D399) : const Color(0xFF059669),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 310,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: cyberPresets.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 14),
+                      itemBuilder: (context, index) {
+                        final item = cyberPresets[index];
+                        final isSelected = activeWallpaper.id == item.id;
+
+                        return _buildPresetCard(
+                          item: item,
+                          isSelected: isSelected,
+                          primary: primary,
+                          onTap: () => WallpaperService.setPreset(item, context: context),
+                        );
+                      },
+                    ),
+                  ),
+
+                  const SizedBox(height: 28),
+
+                  // SECCIÓN: SUPERDEPORTIVOS & MOTOR
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEF4444).withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(
+                          Icons.directions_car_filled_rounded,
+                          color: Color(0xFFEF4444),
+                          size: 16,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'SUPERDEPORTIVOS & MOTOR',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1.5,
+                          color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 310,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: motorPresets.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 14),
+                      itemBuilder: (context, index) {
+                        final item = motorPresets[index];
+                        final isSelected = activeWallpaper.id == item.id;
+
+                        return _buildPresetCard(
+                          item: item,
+                          isSelected: isSelected,
+                          primary: primary,
+                          onTap: () => WallpaperService.setPreset(item, context: context),
+                        );
+                      },
+                    ),
+                  ),
+
+                  const SizedBox(height: 28),
+
+                  // SECCIÓN: FUTURISTA & MECHA
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(
+                          Icons.smart_toy_rounded,
+                          color: Color(0xFFF59E0B),
+                          size: 16,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'FUTURISTA & MECHA',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1.5,
+                          color: isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 310,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: futuristaPresets.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 14),
+                      itemBuilder: (context, index) {
+                        final item = futuristaPresets[index];
+                        final isSelected = activeWallpaper.id == item.id;
+
+                        return _buildPresetCard(
+                          item: item,
+                          isSelected: isSelected,
+                          primary: primary,
+                          onTap: () => WallpaperService.setPreset(item, context: context),
+                        );
+                      },
+                    ),
+                  ),
+
+                  const SizedBox(height: 28),
+
+                  // SECCIÓN: AVENTURA & ÉPICO
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0EA5E9).withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(
+                          Icons.sailing_rounded,
+                          color: Color(0xFF0EA5E9),
+                          size: 16,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'AVENTURA & ÉPICO',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1.5,
+                          color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 310,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: aventuraPresets.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 14),
+                      itemBuilder: (context, index) {
+                        final item = aventuraPresets[index];
+                        final isSelected = activeWallpaper.id == item.id;
+
+                        return _buildPresetCard(
+                          item: item,
+                          isSelected: isSelected,
+                          primary: primary,
+                          onTap: () => WallpaperService.setPreset(item, context: context),
+                        );
+                      },
+                    ),
+                  ),
+
+                  const SizedBox(height: 28),
+
+                  // SECCIÓN: GAMING & ESTILO
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFA855F7).withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(
+                          Icons.sports_esports_rounded,
+                          color: Color(0xFFA855F7),
+                          size: 16,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'GAMING & ESTILO',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1.5,
+                          color: isDark ? const Color(0xFFC084FC) : const Color(0xFF7E22CE),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 310,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: gamingPresets.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 14),
+                      itemBuilder: (context, index) {
+                        final item = gamingPresets[index];
+                        final isSelected = activeWallpaper.id == item.id;
+
+                        return _buildPresetCard(
+                          item: item,
+                          isSelected: isSelected,
+                          primary: primary,
+                          onTap: () => WallpaperService.setPreset(item, context: context),
+                        );
+                      },
+                    ),
+                  ),
+
+                  const SizedBox(height: 28),
+                ],
+              ),
             ),
-          ),
-        );
-      },
-    ),
-  );
+          );
+        },
+      ),
+    );
   }
 
   Widget _buildPresetCard({
@@ -685,10 +697,36 @@ class _WallpaperScreenState extends State<WallpaperScreen> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      Image.asset(
-                        item.assetPath!,
-                        fit: BoxFit.cover,
-                      ),
+                      item.networkUrl != null && item.networkUrl!.isNotEmpty
+                          ? CachedNetworkImage(
+                              imageUrl: item.networkUrl!,
+                              fit: BoxFit.cover,
+                              memCacheWidth: 360,
+                              fadeInDuration: const Duration(milliseconds: 200),
+                              placeholder: (context, url) => Container(
+                                color: Colors.black26,
+                                child: const Center(
+                                  child: SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white70),
+                                  ),
+                                ),
+                              ),
+                              errorWidget: (context, url, error) => item.assetPath != null
+                                  ? Image.asset(item.assetPath!, fit: BoxFit.cover)
+                                  : Container(
+                                      color: Colors.black38,
+                                      child: const Icon(Icons.broken_image_rounded, color: Colors.white54),
+                                    ),
+                            )
+                          : Image.asset(
+                              item.assetPath ?? '',
+                              fit: BoxFit.cover,
+                              cacheWidth: 360,
+                              gaplessPlayback: true,
+                              filterQuality: FilterQuality.low,
+                            ),
                       if (isSelected)
                         Positioned(
                           top: 10,
@@ -727,204 +765,6 @@ class _WallpaperScreenState extends State<WallpaperScreen> {
                 fontSize: 12,
                 fontWeight: isSelected ? FontWeight.w900 : FontWeight.w600,
                 letterSpacing: 1.1,
-                color: isSelected ? primary : Colors.grey,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAddCustomCard({
-    required bool isSelected,
-    required WallpaperItem activeWallpaper,
-    required Color primary,
-    required bool isDark,
-    required VoidCallback onTap,
-  }) {
-    final hasCustomImage = isSelected && activeWallpaper.imageProvider != null;
-
-    return GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
-        height: 230,
-        child: Column(
-          children: [
-            Expanded(
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF140D1E) : const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: isSelected ? primary : ThemeService.cardBorder(context),
-                    width: isSelected ? 2.5 : 1.2,
-                  ),
-                  boxShadow: isSelected
-                      ? [
-                          BoxShadow(
-                            color: primary.withValues(alpha: 0.4),
-                            blurRadius: 14,
-                          )
-                        ]
-                      : [],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: hasCustomImage
-                      ? Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            Image(
-                              image: activeWallpaper.imageProvider!,
-                              fit: BoxFit.cover,
-                            ),
-                            Positioned(
-                              top: 8,
-                              right: 8,
-                              child: Container(
-                                padding: const EdgeInsets.all(4),
-                                decoration: BoxDecoration(
-                                  color: primary,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.check,
-                                  color: Colors.white,
-                                  size: 14,
-                                ),
-                              ),
-                            ),
-                          ],
-                        )
-                      : Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              _isPicking
-                                  ? SizedBox(
-                                      width: 30,
-                                      height: 30,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2.5,
-                                        valueColor: AlwaysStoppedAnimation(primary),
-                                      ),
-                                    )
-                                  : Container(
-                                      padding: const EdgeInsets.all(12),
-                                      decoration: BoxDecoration(
-                                        color: primary.withValues(alpha: 0.15),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Icon(
-                                        Icons.add_photo_alternate_rounded,
-                                        size: 28,
-                                        color: primary,
-                                      ),
-                                    ),
-                              const SizedBox(height: 12),
-                              Text(
-                                'Añade tu fondo de pantalla',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              hasCustomImage ? 'MI FOTO' : 'PERSONALIZAR',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                letterSpacing: 1.0,
-                color: isSelected ? primary : Colors.grey,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDefaultCard({
-    required bool isSelected,
-    required Color primary,
-    required bool isDark,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
-        height: 230,
-        child: Column(
-          children: [
-            Expanded(
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF0E131F) : const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: isSelected ? primary : ThemeService.cardBorder(context),
-                    width: isSelected ? 2.5 : 1.2,
-                  ),
-                  boxShadow: isSelected
-                      ? [
-                          BoxShadow(
-                            color: primary.withValues(alpha: 0.4),
-                            blurRadius: 14,
-                          )
-                        ]
-                      : [],
-                ),
-                child: Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: (isSelected ? primary : Colors.grey).withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.format_paint_rounded,
-                          size: 26,
-                          color: isSelected ? primary : Colors.grey,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Color Sólido\n(Por defecto)',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'SIN FONDO',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                letterSpacing: 1.0,
                 color: isSelected ? primary : Colors.grey,
               ),
             ),
